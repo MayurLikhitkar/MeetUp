@@ -1,0 +1,46 @@
+import 'dotenv/config';
+import { z } from 'zod';
+import logger from '../utils/logger.js';
+
+const envSchema = z.object({
+
+    NODE_ENV: z
+        .enum(['development', 'production', 'test'])
+        .default('development'),
+
+    PORT: z
+        .string()
+        .default('3001')
+        .transform((val) => Number(val))
+        .refine((val) => !Number.isNaN(val) && val > 0 && val < 65536, {
+            error: 'PORT must be a valid number between 1 and 65535',
+        }),
+
+    MONGO_URI: z.url({ error: 'MONGO_URI must be a valid URL' }),
+
+    BCRYPT_SALT_ROUNDS: z
+        .string()
+        .default('12')
+        .transform((val) => Number(val))
+        .refine((val) => !Number.isNaN(val) && val >= 4 && val <= 15, {
+            error: 'BCRYPT_SALT_ROUNDS must be between 4 and 15 (bcrypt cost factor)',
+        }),
+
+    LOG_LEVEL: z
+        .string()
+        .default('info')
+        .refine((val) => ['debug', 'info', 'warn', 'error'].includes(val), {
+            error: 'LOG_LEVEL must be one of debug, info, warn, error',
+        }),
+});
+
+// parse() throws if validation fails — fails fast at startup
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+    logger.error('❌ Invalid environment variables:');
+    logger.error(z.treeifyError(parsed.error));
+    process.exit(1);
+}
+
+export const env = parsed.data;

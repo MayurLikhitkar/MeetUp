@@ -1,0 +1,18 @@
+import mongoose from 'mongoose';
+import logger from '../utils/logger.js';
+import { env } from './envConfig.js';
+
+const connectDB = async () => {
+    const conn = await mongoose.connect(env.MONGO_URI);
+    logger.info(`MongoDB connected: ${conn.connection.host}`);
+
+    mongoose.connection.on('error', (err) => {
+        logger.error('MongoDB connection error after initial connect', { err });
+    });
+
+    mongoose.connection.on('disconnected', () => {
+        logger.warn('MongoDB disconnected');
+    });
+};
+
+export default connectDB;
