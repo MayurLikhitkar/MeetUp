@@ -1,7 +1,7 @@
 import http from "node:http";
-import { env } from './config/envConfig.js';
+import { env } from './config/env.config.js';
 import logger from './utils/logger.js';
-import connectDB from './config/connectDB.js';
+import connectDB from './config/db.config.js';
 import app from "./app.js";
 import mongoose from "mongoose";
 
@@ -21,6 +21,7 @@ server.on('error', (err) => {
     logger.error('HTTP server error', { err });
     process.exit(1);
 });
+
 
 function shutdown(signal: string): void {
     logger.info(`${signal} received, shutting down gracefully`);
@@ -42,8 +43,10 @@ function shutdown(signal: string): void {
     }, 10_000).unref();
 }
 
+
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
+
 
 // Start server
 try {

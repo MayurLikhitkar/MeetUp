@@ -1,0 +1,109 @@
+import mongoose, { type Document, Schema, Types } from 'mongoose';
+import { MEETING_STATUSES, PARTICIPANT_ROLES, type IMeetingSettings, type IParticipant, type MeetingStatus } from '../types/meeting.types.js';
+
+export interface IMeeting extends Document {
+    title: string;
+    description?: string;
+    meetingCode: string;
+    hostId: Types.ObjectId;
+    status: MeetingStatus;
+    isInstant: boolean;
+    scheduledStartTime?: Date | null;
+    startedAt?: Date | null;
+    endedAt?: Date | null;
+    participants: IParticipant[];
+    settings: IMeetingSettings;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
+const participantSchema = new Schema<IParticipant>(
+    {
+        user: {
+            type: Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+        },
+        role: {
+            type: String,
+            enum: PARTICIPANT_ROLES,
+            default: 'participant',
+        },
+        joinedAt: {
+            type: Date,
+            default: Date.now,
+        },
+        leftAt: {
+            type: Date,
+            default: null,
+        },
+    },
+    { _id: false }
+);
+
+const meetingSchema = new Schema<IMeeting>(
+    {
+        title: {
+            type: String,
+            required: true,
+            trim: true,
+        },
+        description: {
+            type: String,
+            trim: true,
+            default: '',
+        },
+        meetingCode: {
+            type: String,
+            required: true,
+            unique: true,
+            lowercase: true,
+            trim: true,
+            index: true,
+        },
+        hostId: {
+            type: Schema.Types.ObjectId,
+            ref: 'User',
+            required: true,
+            index: true,
+        },
+        status: {
+            type: String,
+            enum: MEETING_STATUSES,
+            default: 'ongoing',
+        },
+        isInstant: {
+            type: Boolean,
+            default: true,
+        },
+        scheduledStartTime: {
+            type: Date,
+            default: null,
+        },
+        startedAt: {
+            type: Date,
+            default: null,
+        },
+        endedAt: {
+            type: Date,
+            default: null,
+        },
+        participants: {
+            type: [participantSchema],
+            default: [],
+        },
+        settings: {
+            waitingRoom: { type: Boolean, default: false },
+            allowScreenShare: { type: Boolean, default: true },
+            allowChat: { type: Boolean, default: true },
+            muteOnEntry: { type: Boolean, default: false },
+        },
+    },
+    {
+        timestamps: true,
+    }
+);
+
+const Meeting = mongoose.model<IMeeting>('Meeting', meetingSchema);
+
+export default Meeting;

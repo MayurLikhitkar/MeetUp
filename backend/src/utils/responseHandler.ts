@@ -1,4 +1,4 @@
-import { env } from "../config/envConfig.js";
+import { env } from "../config/env.config.js";
 
 interface ApiSuccessResponse<T = unknown, M = unknown> {
     success: true;

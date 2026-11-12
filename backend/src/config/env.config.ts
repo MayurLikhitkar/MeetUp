@@ -32,6 +32,22 @@ const envSchema = z.object({
         .refine((val) => ['debug', 'info', 'warn', 'error'].includes(val), {
             error: 'LOG_LEVEL must be one of debug, info, warn, error',
         }),
+
+    JWT_ACCESS_SECRET: z
+        .string()
+        .min(10, { error: 'JWT_ACCESS_SECRET must be at least 10 characters long' }),
+
+    JWT_ACCESS_EXPIRES_IN: z
+        .string()
+        .default('6h'),
+
+    JWT_REFRESH_SECRET: z
+        .string()
+        .min(10, { error: 'JWT_REFRESH_SECRET must be at least 10 characters long' }),
+
+    JWT_REFRESH_EXPIRES_IN: z
+        .string()
+        .default('6h'),
 });
 
 // parse() throws if validation fails — fails fast at startup

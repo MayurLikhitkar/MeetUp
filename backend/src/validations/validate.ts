@@ -1,25 +1,44 @@
-import type { Request, Response, NextFunction } from "express";
-import { validationResult } from "express-validator"; ";
-import { errorResponse } from "../utils/responseHandler";
-import { HttpStatus } from "../utils/constants.js";
-import logger from "../utils/logger.js";
+import type { Request, Response, NextFunction } from 'express';
+import { ZodError, ZodType } from 'zod';
+import { HttpStatus } from '../utils/constants.js';
+import { errorResponse } from '../utils/responseHandler.js';
+import logger from '../utils/logger.js';
 
-const validate = (
-    request: Request,
-    response: Response,
-    next: NextFunction
-) => {
-    const errors = validationResult(request);
-    if (!errors.isEmpty()) {
-        const errorDetails = errors.array().map((e) => `${e.type === 'field' ? e.path : 'unknown'}: ${e.msg}`);
-        logger.debug(`Validation failed ———> ${errorDetails.join('\n')}`);
-        const errorMessages = errors
-            .array()
-            .map((error) => error.msg)
-            .join(", ");
-        return response.status(HttpStatus.BAD_REQUEST).json(errorResponse('Validation failed', errorMessages, errors.array()));
-    }
-    next();
+type Schemas = {
+    body?: ZodType;
+    params?: ZodType;
+    query?: ZodType;
 };
 
-export default validate;
+const validateRequest = (schemas: Schemas) => {
+    return (req: Request, res: Response, next: NextFunction) => {
+        try {
+            if (schemas.body) {
+                req.body = schemas.body.parse(req.body);
+            }
+            if (schemas.params) {
+                res.locals.params = schemas.params.parse(req.params);
+            }
+            if (schemas.query) {
+                res.locals.query = schemas.query.parse(req.query);
+            }
+            return next();
+        } catch (err) {
+            if (err instanceof ZodError) {
+                logger.warn(err.issues)
+                return res.status(HttpStatus.BAD_REQUEST).json(
+                    errorResponse(
+                        'Validation error',
+                        err.issues.map((issue) => ({
+                            path: issue.path.join('.'),
+                            message: issue.message,
+                        }))
+                    )
+                );
+            }
+            return next(err);
+        }
+    };
+};
+
+export default validateRequest;
