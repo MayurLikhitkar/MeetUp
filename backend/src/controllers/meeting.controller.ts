@@ -29,7 +29,7 @@ const createUniqueMeetingCode = async (): Promise<string> => {
         const exists = await Meeting.exists({ meetingCode: code });
         if (!exists) return code;
     }
-    throw new Error('Failed to generate a unique meeting code');
+    throw new Error('Failed to generate a unique meeting code. Try again!');
 };
 
 // POST /api/meetings
