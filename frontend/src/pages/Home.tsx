@@ -1,106 +1,70 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import {
-    FiArrowRight,
-    FiArrowUpRight,
-    FiCheck,
-    FiChevronDown,
-    FiMenu,
-    FiMic,
-    FiMoreHorizontal,
-    FiPhoneOff,
-    FiShield,
-    FiUsers,
-    FiVideo,
-    FiX,
+    FiArrowRight, FiArrowUpRight, FiCheck, FiChevronDown, FiMenu, FiMessageSquare, FiMic, FiMonitor, FiMoreHorizontal, FiPhoneOff, FiShield, FiUsers, FiVideo, FiX,
+    FiZap,
 } from "react-icons/fi";
-import {
-    AVATAR,
-    BTN_LARGE,
-    BTN_OUTLINE,
-    BTN_PURPLE,
-    BTN_WHITE,
-    CLOSE_BTN,
-    DIALOG,
-    DIALOG_ICON,
-    DIALOG_SUB,
-    DIALOG_TITLE,
-    FORM_ERROR,
-    INPUT,
-    KICKER,
-    LABEL,
-    MODAL_BACKDROP,
-    PAGE,
-} from "../utils/ui";
+import { MdGroups2, MdStar } from "react-icons/md";
+import { twMerge } from "tailwind-merge";
+import Logo from "../components/common/Logo";
 import Button from "../components/templates/Button";
-import { MdGroups2 } from "react-icons/md";
-
-const faces = {
-    ava: "https://images.pexels.com/photos/7550900/pexels-photo-7550900.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=850&h=1000",
-    maya: "https://images.pexels.com/photos/7651651/pexels-photo-7651651.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=700&h=800",
-    james: "https://images.pexels.com/photos/7108190/pexels-photo-7108190.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=700&h=800",
-    zoe: "https://images.pexels.com/photos/6076115/pexels-photo-6076115.jpeg?auto=compress&cs=tinysrgb&fit=crop&w=700&h=800",
-};
-
-export function Logo({ light = false, compact = false }: { light?: boolean; compact?: boolean }) {
-    return (
-        <Link
-            to="/"
-            aria-label="Huddle home"
-            className={`inline-flex items-center gap-[9px] font-display font-extrabold leading-none tracking-[-2px] ${light ? "text-white" : "text-[#22202f]"
-                } ${compact ? "text-[20px] md:text-[23px]" : "text-[25px] md:text-[27px]"}`}
-        >
-            <span
-                className={`relative grid -rotate-[13deg] grid-cols-2 grid-rows-2 gap-[3px] ${compact ? "size-[23px] md:size-[26px]" : "size-[25px] md:size-[29px]"
-                    }`}
-            >
-                <span className="rounded bg-[#7656e7]" />
-                <span className="rounded-[5px] rounded-bl-[1px] bg-[#967cf1]" />
-                <span className="rounded-[5px] rounded-tr-[1px] bg-[#9e87f2]" />
-                <span className="rounded bg-[#6544d8]" />
-            </span>
-            <span>
-                huddle<span className="text-purple">.</span>
-            </span>
-        </Link>
-    );
-}
-
-const joinSchema = z.object({
-    code: z.string().trim().min(4, "Enter a valid meeting code").max(24, "Meeting code is too long"),
-});
-type JoinFields = z.infer<typeof joinSchema>;
+import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/JoinMeetingModal";
+import { AVATAR, KICKER, PAGE } from "../utils/ui";
+import { faces } from "../utils/content";
+import LogoImage from "../assets/images/logo.png"
 
 const NOTE =
-    "absolute z-[2] flex items-center gap-[11px] rounded-xl border border-[#f2f0f6] bg-white px-[10px] py-2 shadow-[0_14px_35px_rgba(44,35,76,0.13)] md:px-4 md:py-3";
-const NOTE_TEXT = "block text-[9px] md:text-[11px]";
-const NOTE_SUB = "mt-[3px] block text-[8px] md:text-[9px] text-[#9894a3]";
-const MOCK_TILE = "relative overflow-hidden rounded-[9px] bg-[#504656]";
+    "absolute z-20 flex items-center gap-3 rounded-xl border border-zinc-100 bg-white px-2.5 py-2 shadow-xl md:px-4 md:py-3";
+const NOTE_TEXT = "block text-[10px] md:text-xs";
+const NOTE_SUB = "mt-1 block text-[9px] text-zinc-400 md:text-[10px]";
+const MOCK_TILE = "relative overflow-hidden rounded-lg bg-zinc-700";
 const TILE_LABEL =
-    "absolute bottom-[9px] left-[10px] flex items-center gap-[6px] rounded bg-[#131117]/50 px-[7px] py-[5px] text-[9px] text-white";
-const MOCK_CTRL = "grid size-[27px] place-items-center rounded-[7px] bg-[#46434e] text-[12px]";
+    "absolute bottom-2 left-2.5 flex items-center gap-1.5 rounded bg-zinc-950/50 px-2 py-1 text-[10px] text-white";
+const MOCK_CTRL = "grid size-7 place-items-center rounded-md bg-zinc-700 text-xs";
+
+const FEATURES = [
+    {
+        icon: <FiVideo />,
+        tone: "bg-purple-light/10 text-purple",
+        title: "Meet in a click",
+        desc: "Start a room in seconds. No complicated setup, just you and your people.",
+        index: "01 /",
+    },
+    {
+        icon: <FiUsers />,
+        tone: "bg-warn-light/25 text-warn",
+        title: "Feel closer, anywhere",
+        desc: "Turn distance into connection with a space that feels like being there.",
+        index: "02 /",
+    },
+    {
+        icon: <FiShield />,
+        tone: "bg-success-light/20 text-success",
+        title: "Your space, your way",
+        desc: "Stay in control with meeting settings made to work the way you do.",
+        index: "03 /",
+    },
+];
+
+const CALL_CAPABILITIES = [
+    { icon: <FiZap />, label: "Sub-second WebRTC rooms" },
+    { icon: <FiMonitor />, label: "1-click screen & tab share" },
+    { icon: <FiShield />, label: "Encrypted peer-to-peer calls" },
+    { icon: <FiMessageSquare />, label: "Real-time room chat & reactions" },
+];
 
 const Home = () => {
     const navigate = useNavigate();
     const [menuOpen, setMenuOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);
-    const {
-        register,
-        handleSubmit,
-        formState: { errors },
-    } = useForm<JoinFields>({ resolver: zodResolver(joinSchema) });
 
-    const join = ({ code }: JoinFields) => {
+    const handleJoin = ({ code }: JoinMeetingFields) => {
         navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
     return (
-        <main className="relative overflow-hidden bg-cream">
-
-            <header className={`relative z-3 flex items-center justify-between ${PAGE}`}>
+        <main className="relative overflow-hidden bg-cream-light">
+            <header className={twMerge("relative z-3 flex items-center justify-between", PAGE)}>
                 <Logo />
                 <nav
                     aria-label="Main navigation"
@@ -152,62 +116,67 @@ const Home = () => {
             </header>
 
             <section
-                className={`relative z-1 grid grid-cols-1 lg:min-h-[90vh] lg:grid-cols-[51%_49%] lg:items-center ${PAGE}`}
+                className={twMerge(
+                    "relative z-1 grid grid-cols-1 lg:min-h-[90vh] lg:grid-cols-[51%_49%] lg:items-center",
+                    PAGE
+                )}
             >
-                <div className="max-w-[50vw]">
+                <div className="lg:max-w-[50vw] space-y-6">
                     <div className="inline-flex items-center gap-2 rounded-full border border-purple/20 bg-lilac px-3 py-2 text-xs font-bold tracking-widest text-purple">
-                        <MdGroups2 className="text-lg"/> THE BETTER WAY TO MEET ONLINE
+                        <MdGroups2 className="text-lg" /> THE BETTER WAY TO MEET ONLINE
                     </div>
-                    <h1 className="font-display text-5xl font-bold lg:leading-18 tracking-tight text-ink md:text-7xl "> 
-                        {/* ===========================Done Till Here 14/11/26=========================== */}
+                    <h1 className="font-display text-5xl font-bold lg:leading-18 tracking-tight text-ink md:text-7xl">
                         Good things
                         <br />
                         happen when
                         <br />
-                        <span className="text-[#7656e7]">
-                            we connect<span className="text-[#252330]">.</span>
-                        </span>
+                        <span className="text-purple">we connect</span>.
                     </h1>
-                    <p className="m-0 mb-[29px] max-w-[495px] text-sm leading-[1.8] text-[#777483] md:text-base">
-                        A little less awkward, a lot more together. Bring your people into one easy space to talk, create, and make
-                        things happen.
+                    <p className="text-sm text-grey md:text-base">
+                        A little less awkward, a lot more together. Bring your people <br />
+                        into one easy space to talk, create, and make things happen.
                     </p>
-                    <div className="flex flex-wrap items-center gap-[13px] md:flex-nowrap">
-                        <Link to="/dashboard" className={`${BTN_PURPLE} ${BTN_LARGE} max-xs:min-h-12 max-xs:px-4 max-xs:text-xs`}>
+                    <div className="flex flex-wrap items-center gap-4 md:flex-nowrap">
+                        <Button size="lg" onClick={() => navigate("/dashboard")}>
                             Start a meeting <FiArrowUpRight />
-                        </Link>
-                        <button
-                            onClick={() => setJoinOpen(true)}
-                            className={`${BTN_OUTLINE} ${BTN_LARGE} max-xs:min-h-12 max-xs:px-4 max-xs:text-xs`}
-                        >
+                        </Button>
+                        <Button variant="white" size="lg" onClick={() => setJoinOpen(true)}>
                             Join a meeting <FiArrowRight />
-                        </button>
+                        </Button>
                     </div>
-                    <div className="mt-[36px] flex items-center gap-[15px] text-[12px] text-[#83808c] md:mt-[52px]">
+                    <div className="flex items-center gap-5 text-[12px] text-grey md:mt-10">
                         <div className="flex pl-1">
                             <img src={faces.ava} alt="" className={AVATAR} />
                             <img src={faces.james} alt="" className={AVATAR} />
                             <img src={faces.maya} alt="" className={AVATAR} />
-                            <span className={`${AVATAR} bg-[#ebe5fd] text-[9px] font-extrabold text-[#6b53c2]`}>+2k</span>
+                            <span className={`${AVATAR} bg-lilac text-[9px] font-extrabold text-purple`}>
+                                +2k
+                            </span>
                         </div>
                         <div>
-                            <div className="text-[13px] leading-4 tracking-[1px] text-[#f4b85b]">★★★★★</div>
+                            <div className="flex">
+                                <MdStar className="text-warn" />
+                                <MdStar className="text-warn" />
+                                <MdStar className="text-warn" />
+                                <MdStar className="text-warn" />
+                                <MdStar className="text-warn" />
+                            </div>
                             <span>Better conversations start here</span>
                         </div>
                     </div>
                 </div>
 
                 <div
-                    className="relative mx-auto mt-[15px] flex h-[390px] w-full max-w-[630px] items-center justify-center md:mt-[25px] md:h-[510px] lg:mx-0 lg:mt-0 lg:h-[595px] lg:max-w-none"
+                    className="relative mx-auto flex h-100 items-center justify-center md:h-128 lg:h-149 lg:max-w-none"
                     aria-label="Preview of a Huddle video meeting"
                 >
-                    <div className="absolute left-1/2 top-0 size-[390px] -translate-x-1/2 rounded-full border border-[#977ae5]/[0.14] md:left-0 md:size-[590px] md:translate-x-0" />
-                    <div className="absolute left-1/2 top-[45px] size-[300px] -translate-x-1/2 rounded-full border border-[#977ae5]/[0.14] md:left-[65px] md:top-[65px] md:size-[460px] md:translate-x-0" />
+                    <div className="absolute top-0 size-90 translate-x-0 rounded-full border border-purple/20 md:left-0 md:size-140 md:-translate-x-11" />
+                    <div className="absolute top-11 size-70 translate-x-0 rounded-full border border-purple/20 md:left-17 md:top-15 md:size-110 md:-translate-x-13" />
 
                     <div
-                        className={`${NOTE} right-[-7px] top-[2px] rotate-[4deg] xs:right-0 md:right-[-6px] md:top-[50px] lg:right-[-5px] xl:right-[-6px]`}
+                        className={`${NOTE} -right-2 top-0 rotate-[4deg] xs:right-0 md:-right-2 md:top-12 lg:-right-1 xl:-right-2`}
                     >
-                        <span className="grid size-[32px] place-items-center rounded-lg bg-[#f0ebff] text-[16px] text-purple">
+                        <span className="grid size-8 place-items-center rounded-lg bg-lilac text-sm text-purple">
                             <FiUsers />
                         </span>
                         <span>
@@ -216,42 +185,53 @@ const Home = () => {
                         </span>
                     </div>
 
-                    <div className="relative z-[1] h-[310px] w-[92%] max-w-[440px] -rotate-2 scale-[0.94] rounded-[17px] bg-[#24222d] p-[10px] shadow-[0_40px_80px_rgba(42,28,76,0.23),0_10px_24px_rgba(42,28,76,0.1)] xs:scale-100 md:h-[393px] md:max-w-[500px] md:p-[14px] lg:max-w-[520px]">
-                        <div className="flex h-[33px] items-center justify-between px-1 pb-[10px] text-[10px] text-white">
-                            <span className="flex items-center gap-[6px] text-[#eeedf1]">
-                                <span className="size-[6px] rounded-full bg-[#81d6a6] shadow-[0_0_0_3px_rgba(129,214,166,0.15)]" /> Live
-                                meeting
+                    <div className="relative z-1 max-w-120 -rotate-2 scale-[0.94] rounded-[17px] bg-ink p-2 xs:scale-100 md:max-w-125 md:p-4 lg:max-w-130 space-y-4">
+                        <div className="flex items-center justify-between px-1 pb-[2 text-[10px] text-white">
+                            <span className="flex items-center gap-2 text-cream">
+                                <span className="size-2 rounded-full bg-success" /> Live meeting
                             </span>
-                            <span className="flex items-center gap-1 text-[#c5c2cc]">
+                            <span className="flex items-center gap-1 text-gray">
                                 Monday catch-up <FiChevronDown />
                             </span>
-                            <FiMoreHorizontal className="text-[17px]" />
+                            <FiMoreHorizontal className="text-xs" />
                         </div>
-                        <div className="grid h-[218px] grid-cols-[1.08fr_0.92fr] grid-rows-2 gap-[7px] md:h-[280px]">
+                        <div className="grid h-55 grid-cols-[1.08fr_0.92fr] grid-rows-2 gap-2 md:h-70">
                             <div className={`${MOCK_TILE} row-span-2`}>
-                                <img src={faces.ava} alt="A participant on a video call" className="h-full w-full object-cover object-[center_25%]" />
+                                <img
+                                    src={faces.ava}
+                                    alt="A participant on a video call"
+                                    className="h-full w-full object-cover object-[center_25%]"
+                                />
                                 <span className={TILE_LABEL}>
                                     Ava Chen <FiMic />
                                 </span>
                             </div>
                             <div className={MOCK_TILE}>
-                                <img src={faces.james} alt="A participant on a video call" className="h-full w-full object-cover object-[center_36%]" />
+                                <img
+                                    src={faces.james}
+                                    alt="A participant on a video call"
+                                    className="h-full w-full object-cover object-[center_36%]"
+                                />
                                 <span className={TILE_LABEL}>
                                     James <FiMic />
                                 </span>
                             </div>
                             <div className={MOCK_TILE}>
-                                <img src={faces.maya} alt="A participant on a video call" className="h-full w-full object-cover object-[center_36%]" />
+                                <img
+                                    src={faces.maya}
+                                    alt="A participant on a video call"
+                                    className="h-full w-full object-cover object-[center_36%]"
+                                />
                                 <span className={TILE_LABEL}>
                                     Maya <FiMic />
                                 </span>
                             </div>
                         </div>
-                        <div className="flex h-[44px] items-center justify-between text-[9px] text-[#d8d6dd] md:h-[55px]">
+                        <div className="flex items-center justify-between text-[9px] text-gray">
                             <span>
-                                09:41 <span className="mx-[5px] text-[#655f6d]">|</span> Monday catch-up
+                                09:41 <span className="mx-1">|</span> Monday catch-up
                             </span>
-                            <div className="flex items-center gap-[7px]">
+                            <div className="flex items-center gap-1">
                                 <span className={MOCK_CTRL}>
                                     <FiMic />
                                 </span>
@@ -265,14 +245,14 @@ const Home = () => {
                                     <FiPhoneOff />
                                 </span>
                             </div>
-                            <span className="flex items-center gap-[6px]">
+                            <span className="flex items-center gap-2">
                                 <FiUsers /> 3
                             </span>
                         </div>
                     </div>
 
-                    <div className={`${NOTE} bottom-0 left-0 rotate-[5deg] md:bottom-[41px] md:left-[-25px]`}>
-                        <span className="grid size-[32px] place-items-center rounded-full bg-[#def7ea] text-[#3ca478]">
+                    <div className={`${NOTE} bottom-0 left-0 rotate-[5deg] md:bottom-10 md:-left-6`}>
+                        <span className="grid size-8 place-items-center rounded-full bg-success-light/20 text-success">
                             <FiCheck />
                         </span>
                         <span>
@@ -280,144 +260,104 @@ const Home = () => {
                             <small className={NOTE_SUB}>Great conversations ahead</small>
                         </span>
                     </div>
-                    <div className="absolute bottom-[28px] right-[6px] hidden text-[48px] text-[#e7a8a1] md:block">✳</div>
                 </div>
             </section>
 
-            <section
-                className={`flex flex-col items-center justify-center gap-5 border-y border-[#eae7ec] py-5 lg:min-h-[101px] lg:flex-row lg:justify-between lg:py-0 ${PAGE}`}
-            >
-                <span className="text-[10px] font-extrabold tracking-[1.5px] text-[#96929e]">MADE FOR EVERY WAY YOU WORK</span>
-                <div className="flex flex-wrap items-center justify-center gap-[13px] text-[12px] font-extrabold tracking-[-1px] text-[#aaa7af] xs:gap-[18px] xs:text-[14px] md:gap-[28px] md:text-[19px] xl:gap-[65px]">
-                    <span>✳&ensp;clarity</span>
-                    <span>◈&ensp;Layers</span>
-                    <span>◎&ensp;circooles</span>
-                    <span>◐&ensp;Sisyphus</span>
+            <section className={twMerge("py-10", PAGE)}>
+                <div className="relative overflow-hidden rounded-2xl bg-purple text-white px-6 py-8 md:px-20 md:py-14 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="relative z-10">
+                        <span className={`${KICKER} text-lilac`}>BUILT FOR</span>
+                        <h2 className="mt-3.5 font-display text-4xl leading-tight tracking-tighter sm:text-4xl">
+                            Real-time connection
+                        </h2>
+                    </div>
+                    <div className="relative z-10 grid xs:grid-cols-2 gap-x-10 gap-y-5">
+                        {CALL_CAPABILITIES.map(({ icon, label }) => (
+                            <div
+                                key={label}
+                                className="flex items-center gap-3 border-l-2 border-purple/40 pl-3 sm:border-l-0 sm:pl-0 sm:first:pl-0"
+                            >
+                                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-cream-dark text-sm text-purple shadow-lg shadow-purple/30">
+                                    {icon}
+                                </span>
+                                <span className="text-xs font-semibold sm:text-sm">{label}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <img alt="" src={LogoImage} className="z-0 pointer-events-none absolute top-0 xs:left-1/2 md:left-130 lg:left-100 w-70 lg:w-50 select-none opacity-50" />
                 </div>
             </section>
 
-            <section id="features" className={`py-[75px] md:pb-[125px] md:pt-[115px] ${PAGE}`}>
-                <div className="mb-[42px] lg:flex lg:items-end lg:justify-between lg:gap-[50px]">
+            <section id="features" className={twMerge("py-18 md:pb-30 md:pt-28 space-y-6", PAGE)}>
+                <div className="lg:flex lg:items-center lg:justify-between lg:gap-12">
                     <div>
                         <span className={KICKER}>WHY HUDDLE?</span>
-                        <h2 className="mt-[17px] font-display text-[clamp(35px,4vw,54px)] leading-[1.15] tracking-[-2.7px]">
+                        <h2 className="font-display text-5xl mt-3 tracking-tight">
                             Everything you need.
                             <br />
                             <em className="not-italic text-purple">Nothing you don’t.</em>
                         </h2>
                     </div>
-                    <p className="m-0 mt-5 max-w-[340px] text-sm leading-[1.8] text-[#827d8a] lg:mb-1.5 lg:mt-0">
+                    <p className="max-w-85 text-sm text-grey">
                         Simple enough to just show up. Thoughtful enough to make every conversation count.
                     </p>
                 </div>
-                <div className="grid grid-cols-1 gap-[17px] lg:grid-cols-3">
-                    {[
-                        {
-                            icon: <FiVideo />,
-                            tone: "bg-lilac text-[#7959e6]",
-                            title: "Meet in a click",
-                            desc: "Start a room in seconds. No complicated setup, just you and your people.",
-                            index: "01 /",
-                        },
-                        {
-                            icon: <FiUsers />,
-                            tone: "bg-[#fff0e8] text-[#e58b64]",
-                            title: "Feel closer, anywhere",
-                            desc: "Turn distance into connection with a space that feels like being there.",
-                            index: "02 /",
-                        },
-                        {
-                            icon: <FiShield />,
-                            tone: "bg-[#e7f5ee] text-[#58ad83]",
-                            title: "Your space, your way",
-                            desc: "Stay in control with meeting settings made to work the way you do.",
-                            index: "03 /",
-                        },
-                    ].map((card) => (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                    {FEATURES.map((card) => (
                         <div
                             key={card.title}
-                            className="relative min-h-[205px] rounded-[15px] border border-[#efedf1] bg-white p-[29px] lg:min-h-[255px]"
+                            className="relative rounded-xl border space-y-3 border-grey-light/30 bg-white p-7 lg:min-h-50"
                         >
-                            <span className={`grid size-[50px] place-items-center rounded-[13px] text-[21px] ${card.tone}`}>
+                            <span className={`grid size-12 place-items-center rounded-lg text-xl ${card.tone}`}>
                                 {card.icon}
                             </span>
-                            <h3 className="mb-2 mt-6 font-display text-[19px] tracking-[-0.5px]">{card.title}</h3>
-                            <p className="m-0 max-w-[280px] text-[13px] leading-[1.7] text-[#898592]">{card.desc}</p>
-                            <span className="absolute right-[26px] top-[29px] text-[11px] text-[#aaa5b2]">{card.index}</span>
+                            <h3 className="font-display text-xl">{card.title}</h3>
+                            <p className="m-0 max-w-70 text-sm text-grey">{card.desc}</p>
+                            <span className="absolute right-6 top-7 text-xs text-grey">{card.index}</span>
                         </div>
                     ))}
                 </div>
             </section>
 
             <section
-                id="how-it-works"
-                className={`relative block min-h-[280px] overflow-hidden rounded-[20px] bg-[#7657e6] p-[35px] text-white lg:flex lg:min-h-[310px] lg:items-center lg:justify-between lg:px-[65px] lg:py-[54px] ${PAGE}`}
-            >
-                <div>
-                    <span className={`${KICKER} text-[#dcd1ff]`}>LET'S GET TOGETHER</span>
-                    <h2 className="mt-[14px] font-display text-[clamp(35px,4vw,54px)] leading-[1.15] tracking-[-2.7px]">
-                        Better meetings
-                        <br />
-                        start <em className="not-italic text-[#d6c4ff]">here.</em>
-                    </h2>
+                id="how-it-works" className={twMerge("py-10", PAGE)}>
+                <div className="relative overflow-hidden rounded-2xl bg-purple p-9 text-white flex flex-col md:flex-row gap-5 md:items-center md:justify-between md:px-20 md:py-14">
+                    <div>
+                        <span className={`${KICKER} text-lilac`}>LET'S GET TOGETHER</span>
+                        <h2 className="mt-3.5 font-display text-4xl leading-tight tracking-tighter sm:text-5xl">
+                            Better meetings
+                            <br />
+                            start <em className="not-italic text-violet-200">here.</em>
+                        </h2>
+                    </div>
+                    <div>
+                        <Button size="lg" variant="lilac" onClick={() => navigate("/dashboard")} >
+                            Make your space <FiArrowUpRight />
+                        </Button>
+                    </div>
+                    <img alt="" src={LogoImage} className="pointer-events-none absolute top-0 right-0 sm:right-10 md:right-1/4 w-80 select-none opacity-50" />
                 </div>
-                <Link to="/dashboard" className={`${BTN_WHITE} ${BTN_LARGE} relative z-[1] mt-6 lg:mt-0`}>
-                    Make your space <FiArrowUpRight />
-                </Link>
-                <span className="absolute right-[29%] top-[-122px] text-[370px] leading-none opacity-[0.08]">✳</span>
             </section>
 
             <footer
-                className={`flex min-h-[120px] flex-wrap items-center justify-between gap-5 py-6 lg:min-h-[150px] lg:py-0 ${PAGE}`}
+                className={`flex min-h-28 flex-wrap items-center justify-between gap-5 py-6 lg:min-h-36 lg:py-0 ${PAGE}`}
             >
                 <Logo />
-                <span className="order-3 w-full text-[12px] text-[#9894a0] lg:order-none lg:w-auto">
+                <span className="order-3 w-full text-xs text-zinc-400 lg:order-0 lg:w-auto">
                     Good conversations, made simple. © {new Date().getFullYear()} Huddle
                 </span>
-                <a href="mailto:hello@huddle.example" className="flex items-center gap-[6px] text-[12px] font-bold">
+                <a href="mailto:hello@huddle.example" className="flex items-center gap-1.5 text-xs font-bold">
                     Say hello <FiArrowUpRight />
                 </a>
             </footer>
 
-            {joinOpen && (
-                <div
-                    className={MODAL_BACKDROP}
-                    onMouseDown={(e) => {
-                        if (e.target === e.currentTarget) setJoinOpen(false);
-                    }}
-                >
-                    <div className={DIALOG} role="dialog" aria-modal="true" aria-labelledby="join-heading">
-                        <button onClick={() => setJoinOpen(false)} aria-label="Close" className={CLOSE_BTN}>
-                            <FiX />
-                        </button>
-                        <span className={DIALOG_ICON}>
-                            <FiVideo />
-                        </span>
-                        <h2 id="join-heading" className={DIALOG_TITLE}>
-                            Join a meeting
-                        </h2>
-                        <p className={DIALOG_SUB}>Have a code? Enter it below and we’ll take you there.</p>
-                        <form onSubmit={handleSubmit(join)}>
-                            <label htmlFor="home-code" className={LABEL}>
-                                Meeting code
-                            </label>
-                            <input
-                                id="home-code"
-                                placeholder="e.g. HDL-A1B2C3"
-                                {...register("code")}
-                                autoFocus
-                                className={INPUT}
-                            />
-                            <span className={FORM_ERROR}>{errors.code?.message}</span>
-                            <button type="submit" className={`${BTN_PURPLE} mt-[14px] flex min-h-12 w-full`}>
-                                Continue <FiArrowRight />
-                            </button>
-                        </form>
-                    </div>
-                </div>
-            )}
+            <JoinMeetingModal
+                isOpen={joinOpen}
+                onClose={() => setJoinOpen(false)}
+                onSubmit={handleJoin}
+            />
         </main>
     );
-}
+};
 
 export default Home;

@@ -4,22 +4,45 @@
 
 @theme {
   --breakpoint-xs: 480px;
-  --color-cream: #fbf9f5;
   --color-lilac: #f2edff;
-  --color-purple: #7656e7;
+
   --color-ink: #22202f;
   --color-gray: #b7b7b7;
-  --color-grey: #54515e;
+
+  --color-cream: #f3eae0;
+  --color-cream-light: #fbf9f5;
+  --color-cream-dark: #e8d9ca;
+
+  --color-purple-light: #8A6FEB;
+  --color-purple: #6543d5;
+  --color-purple-dark: #552FD0;
+
+  --color-grey: #7c7887;
+  --color-grey-light: #938F9E;
+  --color-grey-dark: #666270;
+
+  --color-error-light: #f28b82;
+  --color-error: #e5484d;
+  --color-error-dark: #b3261e;
+
+  --color-warn-light: #f8cd8a;
+  --color-warn: #f4b85b;
+  --color-warn-dark: #c98f2e;
+
+  --color-success-light: #81d6a6;
+  --color-success: #3ca478;
+  --color-success-dark: #297a57;
+
+  --color-info-light: #8bb4f0;
+  --color-info: #4b84e0;
+  --color-info-dark: #2f5fb3;
+
   --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
-  }
-
-  body {
-    @apply m-0 bg-[#fbfaf8] font-sans text-[#201e2d] antialiased;
   }
 
   button:not(:disabled) {
