@@ -14,13 +14,13 @@ import { faces } from "../utils/content";
 import LogoImage from "../assets/images/logo.png"
 
 const NOTE =
-    "absolute z-20 flex items-center gap-3 rounded-xl border border-zinc-100 bg-white px-2.5 py-2 shadow-xl md:px-4 md:py-3";
+    "absolute z-20 flex items-center gap-3 rounded-xl border border-cream-dark bg-white px-2.5 py-2 shadow-xl md:px-4 md:py-3";
 const NOTE_TEXT = "block text-[10px] md:text-xs";
-const NOTE_SUB = "mt-1 block text-[9px] text-zinc-400 md:text-[10px]";
-const MOCK_TILE = "relative overflow-hidden rounded-lg bg-zinc-700";
+const NOTE_SUB = "mt-1 block text-[9px] text-grey-light md:text-[10px]";
+const MOCK_TILE = "relative overflow-hidden rounded-lg bg-grey-dark";
 const TILE_LABEL =
-    "absolute bottom-2 left-2.5 flex items-center gap-1.5 rounded bg-zinc-950/50 px-2 py-1 text-[10px] text-white";
-const MOCK_CTRL = "grid size-7 place-items-center rounded-md bg-zinc-700 text-xs";
+    "absolute bottom-2 left-2.5 flex items-center gap-1.5 rounded bg-ink/50 px-2 py-1 text-[10px] text-white";
+const MOCK_CTRL = "grid size-7 place-items-center rounded-md bg-grey-dark text-xs";
 
 const FEATURES = [
     {
@@ -241,7 +241,7 @@ const Home = () => {
                                 <span className={MOCK_CTRL}>
                                     <FiMoreHorizontal />
                                 </span>
-                                <span className={`${MOCK_CTRL} bg-[#e76372]`}>
+                                <span className={`${MOCK_CTRL} bg-error`}>
                                     <FiPhoneOff />
                                 </span>
                             </div>
@@ -327,7 +327,7 @@ const Home = () => {
                         <h2 className="mt-3.5 font-display text-4xl leading-tight tracking-tighter sm:text-5xl">
                             Better meetings
                             <br />
-                            start <em className="not-italic text-violet-200">here.</em>
+                            start <em className="not-italic text-lilac">here.</em>
                         </h2>
                     </div>
                     <div>
@@ -343,7 +343,7 @@ const Home = () => {
                 className={`flex min-h-28 flex-wrap items-center justify-between gap-5 py-6 lg:min-h-36 lg:py-0 ${PAGE}`}
             >
                 <Logo />
-                <span className="order-3 w-full text-xs text-zinc-400 lg:order-0 lg:w-auto">
+                <span className="order-3 w-full text-xs text-grey-light lg:order-0 lg:w-auto">
                     Good conversations, made simple. © {new Date().getFullYear()} Huddle
                 </span>
                 <a href="mailto:hello@huddle.example" className="flex items-center gap-1.5 text-xs font-bold">

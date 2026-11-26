@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -16,7 +17,9 @@ import {
 } from "react-icons/fi";
 import Logo from "../components/common/Logo";
 import type { Meeting } from "../types/meeting";
-import { BTN_PURPLE, FORM_ERROR, KICKER, PAGE } from "../utils/ui";
+import Button from "../components/templates/Button";
+import Input from "../components/templates/Input";
+import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 import { STORAGE_KEYS } from "../utils/constants";
 import { fetchMeetingByCode } from "../services/meetingService";
 
@@ -33,9 +36,8 @@ const TOGGLE =
     "grid size-12 place-items-center rounded-full border bg-white text-lg text-ink transition-colors";
 
 const Lobby = () => {
-    const searchParams = new URLSearchParams(
-        typeof window !== "undefined" ? window.location.search : ""
-    );
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const code = (searchParams.get("code") || "DEMO-ROOM").toUpperCase();
     const isHost = searchParams.get("host") === "1";
 
@@ -82,7 +84,7 @@ const Lobby = () => {
             `${STORAGE_KEYS.HUDDLE_PREFERENCES_PREFIX}${code}`,
             JSON.stringify({ micOn, cameraOn })
         );
-        window.location.assign(
+        navigate(
             `/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`
         );
     };
@@ -105,12 +107,12 @@ const Lobby = () => {
                 className={`flex h-18 items-center justify-between border-b border-cream-dark md:h-22 ${PAGE}`}
             >
                 <Logo />
-                <a
-                    href="/dashboard"
+                <Link
+                    to="/dashboard"
                     className="flex items-center gap-2 text-xs font-bold text-grey transition-colors hover:text-purple"
                 >
                     <FiArrowLeft /> Back to dashboard
-                </a>
+                </Link>
             </header>
 
             <main className={`pt-9 md:pt-14 ${PAGE}`}>
@@ -149,30 +151,32 @@ const Lobby = () => {
                         </div>
 
                         <div className="mt-4 flex items-center justify-center gap-2.5">
-                            <button
+                            <Button
                                 type="button"
+                                variant="white"
                                 onClick={() => setMicOn(!micOn)}
                                 aria-label={
                                     micOn ? "Turn microphone off" : "Turn microphone on"
                                 }
-                                className={`${TOGGLE} ${micOn
+                                className={`${TOGGLE} p-0 ${micOn
                                     ? "border-cream-dark"
                                     : "border-purple-light bg-lilac text-purple"
                                     }`}
                             >
                                 {micOn ? <FiMic /> : <FiMicOff />}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
                                 type="button"
+                                variant="white"
                                 onClick={() => setCameraOn(!cameraOn)}
                                 aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
-                                className={`${TOGGLE} ${cameraOn
+                                className={`${TOGGLE} p-0 ${cameraOn
                                     ? "border-cream-dark"
                                     : "border-purple-light bg-lilac text-purple"
                                     }`}
                             >
                                 {cameraOn ? <FiVideo /> : <FiVideoOff />}
-                            </button>
+                            </Button>
                             <span className="ml-3 text-xs text-grey-light">
                                 {micOn ? "Mic on" : "Mic off"} <span className="mx-1">·</span>{" "}
                                 {cameraOn ? "Camera on" : "Camera off"}
@@ -215,15 +219,17 @@ const Lobby = () => {
                                     {code}
                                 </strong>
                             </span>
-                            <button
+                            <Button
                                 type="button"
+                                variant="white"
+                                size="sm"
                                 onClick={copy}
                                 title="Copy invite link"
                                 aria-label="Copy invite link"
-                                className="grid size-8 place-items-center rounded-lg border border-cream-dark bg-white text-purple hover:border-purple-light"
+                                className="grid size-8 place-items-center p-0 text-purple hover:border-purple-light"
                             >
                                 {copied ? <FiCheck /> : <FiCopy />}
-                            </button>
+                            </Button>
                         </div>
 
                         <form onSubmit={handleSubmit(enter)}>
@@ -233,20 +239,20 @@ const Lobby = () => {
                             >
                                 What should we call you?
                             </label>
-                            <input
+                            <Input
                                 id="lobby-name"
                                 placeholder="Enter your name"
                                 autoComplete="name"
                                 {...register("name")}
-                                className="h-11 w-full rounded-lg border border-cream-dark px-3 text-xs text-ink outline-none placeholder:text-grey-light focus:border-purple-light focus:ring-3 focus:ring-lilac"
                             />
                             <span className={FORM_ERROR}>{errors.name?.message}</span>
-                            <button
+                            <Button
                                 type="submit"
-                                className={`${BTN_PURPLE} mt-3 flex min-h-12 w-full`}
+                                variant="purple"
+                                className="mt-3 flex min-h-12 w-full"
                             >
                                 Join meeting <FiArrowRight />
-                            </button>
+                            </Button>
                         </form>
 
                         <div className="mt-5 border-t border-cream-dark pt-4 text-center text-[11px] text-grey-light">

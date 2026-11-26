@@ -14,12 +14,15 @@ import {
 import { DashboardSidebar } from "../components/dashboard/DashboardSidebar";
 import { MeetingCard } from "../components/dashboard/MeetingCard";
 import { ScheduleMeetingModal, type ScheduleFormFields } from "../components/modals/ScheduleMeetingModal";
-import { JoinMeetingModal, type JoinMeetingFields } from "../components/modals/JoinMeetingModal";
-import { SettingsModal } from "../components/modals/SettingsModal";
-import { BTN_CORE, SMALL_KICKER } from "../utils/ui";
+import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/JoinMeetingModal";
+import Button from "../components/templates/Button";
+import Input from "../components/templates/Input";
+import { SMALL_KICKER } from "../utils/ui";
 import { DEMO_MEETING, DEFAULT_MEETING_PREFERENCES, STORAGE_KEYS } from "../utils/constants";
 import { createMeetingRequest, fetchMeetings } from "../services/meetingService";
 import type { Meeting, MeetingSettings } from "../types/meeting";
+import SettingsModal from "../components/modals/SettingsModal";
+import { useNavigate } from "react-router-dom";
 
 const QUICK_CARD =
     "relative grid h-24 grid-cols-[40px_1fr] content-center gap-x-3 overflow-hidden rounded-xl border border-cream-dark bg-white px-4 py-3.5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg md:flex md:h-36 md:flex-col md:items-stretch md:gap-x-0";
@@ -32,9 +35,7 @@ const QUICK_SMALL = "mt-1.5 block text-[10px] text-grey-light";
 export type { Meeting };
 
 const Dashboard = () => {
-    const navigate = (path: string) => {
-        window.location.assign(path);
-    };
+    const navigate = useNavigate();
 
     const [meetings, setMeetings] = useState<Meeting[]>([]);
     const [loading, setLoading] = useState(true);
@@ -157,14 +158,16 @@ const Dashboard = () => {
 
             <div className="min-w-0 flex-1">
                 <header className="flex h-16 items-center justify-start border-b border-cream-dark bg-white px-5 md:h-18 md:justify-between md:px-7 xl:px-11">
-                    <button
+                    <Button
                         type="button"
+                        variant="text"
+                        size="sm"
                         onClick={() => setSidebarOpen(true)}
                         aria-label="Open navigation"
-                        className="mr-3 border-0 bg-transparent text-2xl text-ink md:hidden"
+                        className="mr-3 p-0 text-2xl text-ink md:hidden"
                     >
                         <FiMenu />
-                    </button>
+                    </Button>
                     <div className="text-xs text-grey-light">
                         Workspace <span className="mx-3 text-gray">/</span>{" "}
                         <strong className="text-ink">Overview</strong>
@@ -177,14 +180,16 @@ const Dashboard = () => {
                                 day: "numeric",
                             }).format(new Date())}
                         </span>
-                        <button
+                        <Button
                             type="button"
+                            variant="lilac"
+                            size="sm"
                             onClick={() => setModal("settings")}
                             aria-label="Open profile"
-                            className="grid size-8 place-items-center rounded-full border-0 bg-lilac text-xs font-extrabold text-purple"
+                            className="grid size-8 place-items-center rounded-full p-0 text-xs font-extrabold"
                         >
                             {displayName.charAt(0).toUpperCase()}
-                        </button>
+                        </Button>
                     </div>
                 </header>
 
@@ -200,14 +205,14 @@ const Dashboard = () => {
                                 Here’s what’s happening in your space today.
                             </p>
                         </div>
-                        <button
-                            type="button"
+                        <Button
+                            variant="purple"
                             onClick={() => handleCreateMeeting()}
                             disabled={busy}
-                            className={`hidden min-h-11 md:inline-flex ${BTN_CORE} bg-purple text-white shadow-md hover:bg-purple-dark`}
+                            className="hidden min-h-11 md:inline-flex shadow-md"
                         >
                             <FiPlus /> {busy ? "Creating..." : "New meeting"}
-                        </button>
+                        </Button>
                     </div>
 
                     <div className="mb-12 grid grid-cols-1 gap-3 md:grid-cols-3 lg:gap-4">
@@ -287,13 +292,15 @@ const Dashboard = () => {
                                         </span>
                                     </h2>
                                 </div>
-                                <button
+                                <Button
                                     type="button"
+                                    variant="text"
+                                    size="sm"
                                     onClick={() => setModal("schedule")}
-                                    className="flex items-center gap-1.5 border-0 bg-transparent pb-1 text-xs font-extrabold text-purple"
+                                    className="flex items-center gap-1.5 p-0 pb-1 text-xs font-extrabold text-purple"
                                 >
                                     Schedule new <FiArrowUpRight />
-                                </button>
+                                </Button>
                             </div>
 
                             <div className="mb-3.5 flex flex-col items-stretch gap-2.5 border-b border-cream-dark md:flex-row md:items-center md:justify-between">
@@ -305,28 +312,30 @@ const Dashboard = () => {
                                             ["past", "Past"],
                                         ] as const
                                     ).map(([key, label]) => (
-                                        <button
+                                        <Button
                                             key={key}
                                             type="button"
+                                            variant="text"
+                                            size="sm"
                                             onClick={() => setTab(key)}
-                                            className={`relative whitespace-nowrap border-0 bg-transparent pb-3 text-xs font-bold ${
+                                            className={`relative whitespace-nowrap rounded-none p-0 pb-3 text-xs font-bold ${
                                                 tab === key
                                                     ? "text-purple after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-purple after:content-['']"
                                                     : "text-grey-light"
                                             }`}
                                         >
                                             {label}
-                                        </button>
+                                        </Button>
                                     ))}
                                 </div>
                                 <label className="flex items-center gap-2 pb-2.5 text-grey-light [&>svg]:text-sm">
                                     <FiSearch />
-                                    <input
+                                    <Input
                                         value={search}
                                         onChange={(e) => setSearch(e.target.value)}
                                         placeholder="Search meetings"
                                         aria-label="Search meetings"
-                                        className="w-full border-0 bg-transparent text-xs text-ink outline-none placeholder:text-grey-light md:w-28"
+                                        className="w-full border-0 bg-transparent p-0 text-xs focus:ring-0 md:w-28"
                                     />
                                 </label>
                             </div>
@@ -380,14 +389,16 @@ const Dashboard = () => {
                                 Whether it’s a quick check-in or a big brainstorm, every
                                 conversation matters.
                             </p>
-                            <button
+                            <Button
                                 type="button"
+                                variant="text"
+                                size="sm"
                                 onClick={() => handleCreateMeeting()}
                                 disabled={busy}
-                                className="flex items-center gap-1.5 border-0 bg-transparent p-0 text-xs font-extrabold text-purple"
+                                className="flex items-center gap-1.5 p-0 text-xs font-extrabold text-purple"
                             >
                                 Let’s talk <FiArrowUpRight />
-                            </button>
+                            </Button>
                             <div className="mt-5 flex justify-between border-t border-purple-light/30 pt-3 text-[10px] font-extrabold tracking-wider text-grey-dark">
                                 YOUR WORKSPACE{" "}
                                 <span className="text-base leading-none">✳</span>

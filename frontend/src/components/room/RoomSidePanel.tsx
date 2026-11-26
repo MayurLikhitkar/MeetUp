@@ -3,6 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FiCopy, FiLink, FiMessageSquare, FiMic, FiMicOff, FiSend, FiShield, FiX } from "react-icons/fi";
 import type { ChatMessage, Meeting } from "../../types/meeting";
+import Input from "../templates/Input";
+import Button from "../templates/Button";
 import { FORM_ERROR } from "../../utils/ui";
 import { faces } from "../../utils/content";
 
@@ -76,14 +78,16 @@ export function RoomSidePanel({
                                 : "Meeting details"}
                     </h2>
                 </div>
-                <button
+                <Button
                     type="button"
+                    variant="text"
+                    size="sm"
                     onClick={onClose}
                     aria-label="Close panel"
-                    className={PANEL_CLOSE}
+                    className={`${PANEL_CLOSE} p-0`}
                 >
                     <FiX />
-                </button>
+                </Button>
             </div>
 
             {panel === "chat" ? (
@@ -145,21 +149,23 @@ export function RoomSidePanel({
                         className="border-t border-cream-dark px-4 pb-4 pt-3"
                     >
                         <div className="flex items-center rounded-lg border border-cream-dark py-1 pl-3 pr-1">
-                            <input
+                            <Input
                                 placeholder="Send a message..."
                                 aria-label="Message"
                                 disabled={meeting?.settings?.allowChat === false}
                                 {...register("message")}
-                                className="min-w-0 flex-1 border-0 text-xs text-ink outline-none placeholder:text-grey-light disabled:opacity-60"
+                                className="min-w-0 flex-1 border-0 p-0 focus:ring-0 disabled:opacity-60"
                             />
-                            <button
+                            <Button
                                 type="submit"
+                                variant="purple"
+                                size="sm"
                                 aria-label="Send message"
                                 disabled={meeting?.settings?.allowChat === false}
-                                className="grid size-7 place-items-center rounded-md border-0 bg-purple text-xs text-white hover:bg-purple-dark disabled:opacity-50"
+                                className="grid size-7 place-items-center rounded-md p-0 text-xs"
                             >
                                 <FiSend />
-                            </button>
+                            </Button>
                         </div>
                         {errors.message && (
                             <span className={FORM_ERROR}>{errors.message.message}</span>
@@ -221,13 +227,15 @@ export function RoomSidePanel({
                             </div>
                         ))}
 
-                    <button
+                    <Button
                         type="button"
+                        variant="lilac"
+                        size="sm"
                         onClick={onCopy}
-                        className="mt-7 flex w-full items-center justify-center gap-2 rounded-lg border-0 bg-lilac py-2.5 text-xs font-extrabold text-purple hover:bg-purple-light/20"
+                        className="mt-7 w-full py-2.5 text-xs font-extrabold"
                     >
                         <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
-                    </button>
+                    </Button>
                 </div>
             ) : (
                 <div className="px-5 py-7">
@@ -247,13 +255,15 @@ export function RoomSidePanel({
                             {code}
                         </strong>
                     </div>
-                    <button
+                    <Button
                         type="button"
+                        variant="lilac"
+                        size="sm"
                         onClick={onCopy}
-                        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg border-0 bg-lilac py-2.5 text-xs font-extrabold text-purple hover:bg-purple-light/20"
+                        className="mt-3 w-full py-2.5 text-xs font-extrabold"
                     >
                         <FiCopy /> {copied ? "Copied" : "Copy invite link"}
-                    </button>
+                    </Button>
                     <span className="mt-7 flex items-center gap-1.5 text-[11px] text-grey-light">
                         <FiShield /> Your meeting, your space.
                     </span>

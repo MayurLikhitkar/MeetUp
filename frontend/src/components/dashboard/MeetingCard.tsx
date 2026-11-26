@@ -1,4 +1,5 @@
 import { FiArrowRight, FiClock, FiCopy, FiUsers } from "react-icons/fi";
+import Button from "../templates/Button";
 import type { Meeting } from "../../types/meeting";
 
 interface MeetingCardProps {
@@ -68,22 +69,26 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
             </div>
 
             <div className="ml-auto flex items-center gap-2 max-xs:w-full max-xs:justify-end md:ml-0">
-                <button
+                <Button
                     type="button"
+                    variant="white"
+                    size="sm"
                     onClick={() => onCopy(meeting.meetingCode)}
                     title="Copy invite link"
                     aria-label="Copy invite link"
-                    className="grid size-8 place-items-center rounded-lg border border-cream-dark bg-white text-xs text-grey hover:border-purple-light hover:text-purple"
+                    className="grid size-8 place-items-center p-0 text-xs text-grey hover:border-purple-light hover:text-purple"
                 >
                     <FiCopy />
-                </button>
-                <button
+                </Button>
+                <Button
                     type="button"
+                    variant="lilac"
+                    size="sm"
                     onClick={() => onJoin(meeting.meetingCode)}
-                    className="flex h-8 items-center gap-1.5 rounded-lg border-0 bg-lilac px-3 text-[11px] font-extrabold text-purple hover:bg-purple-light/20"
+                    className="h-8 gap-1.5 px-3 text-[11px] font-extrabold"
                 >
                     {isEnded ? "View room" : "Join"} <FiArrowRight />
-                </button>
+                </Button>
             </div>
         </div>
     );

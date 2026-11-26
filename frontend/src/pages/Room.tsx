@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     FiCheck,
     FiChevronDown,
@@ -11,6 +12,7 @@ import {
     FiShield,
 } from "react-icons/fi";
 import Logo from "../components/common/Logo";
+import Button from "../components/templates/Button";
 import { RoomControls } from "../components/room/RoomControls";
 import { RoomSidePanel, type MessageFields } from "../components/room/RoomSidePanel";
 import { LeaveMeetingModal } from "../components/modals/LeaveMeetingModal";
@@ -23,9 +25,8 @@ const VIDEO_NAME =
     "absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1.5 rounded-md bg-ink/70 p-1.5 text-[10px] font-bold xs:bottom-3 xs:left-3 xs:px-2.5 xs:py-1.5 xs:text-xs [&>svg]:text-xs";
 
 const Room = () => {
-    const searchParams = new URLSearchParams(
-        typeof window !== "undefined" ? window.location.search : ""
-    );
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const code = (searchParams.get("code") || "DEMO-ROOM").toUpperCase();
     const isHost = searchParams.get("host") === "1";
 
@@ -108,7 +109,7 @@ const Room = () => {
                 /* empty */
             }
         }
-        window.location.assign("/dashboard");
+        navigate("/dashboard");
     };
 
     return (
@@ -116,7 +117,7 @@ const Room = () => {
             <header className="flex h-16 shrink-0 items-center justify-between border-b border-grey-dark bg-ink px-3.5 md:h-18 md:px-7">
                 <div className="flex items-center">
                     <span className="inline-flex">
-                        <Logo light compact />
+                        <Logo />
                     </span>
                     <span className="mx-3 h-7 border-l border-grey-dark md:mx-5" />
                     <div>
@@ -135,10 +136,12 @@ const Room = () => {
                     <span className="mr-2 hidden text-[11px] font-bold tracking-wider text-gray lg:block">
                         {code}
                     </span>
-                    <button
+                    <Button
                         type="button"
+                        variant="transparent"
+                        size="sm"
                         onClick={copyInviteLink}
-                        className="flex h-8 w-9 items-center justify-center gap-2 rounded-lg border border-purple-light bg-purple-dark/40 text-xs font-bold text-lilac md:w-auto md:justify-start md:px-3"
+                        className="h-8 w-9 border-purple-light bg-purple-dark/40 px-0 text-xs font-bold text-lilac hover:bg-purple-dark/60 md:w-auto md:justify-start md:px-3"
                     >
                         {copied ? (
                             <FiCheck className="text-sm" />
@@ -148,15 +151,17 @@ const Room = () => {
                         <span className="hidden md:inline">
                             {copied ? "Copied!" : "Copy invite link"}
                         </span>
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                         type="button"
+                        variant="text"
+                        size="sm"
                         onClick={() => setPanel(panel === "info" ? null : "info")}
                         aria-label="Meeting information"
-                        className="grid size-8 place-items-center rounded-lg border-0 bg-grey-dark/50 text-lg text-gray hover:text-white"
+                        className="grid size-8 place-items-center bg-grey-dark/50 p-0 text-lg text-gray hover:text-white"
                     >
                         <FiMoreHorizontal />
-                    </button>
+                    </Button>
                 </div>
             </header>
 

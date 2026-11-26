@@ -1,5 +1,7 @@
+import { Link } from "react-router-dom";
 import { FiArrowUpRight, FiCalendar, FiGrid, FiHelpCircle, FiLink, FiLogOut, FiMoreHorizontal, FiSettings, FiX } from "react-icons/fi";
 import Logo from "../common/Logo";
+import Button from "../templates/Button";
 
 const SIDEBAR_LINK =
     "flex h-10 w-full items-center gap-3.5 rounded-lg border-0 bg-transparent px-3.5 text-left text-xs font-bold text-grey transition-colors hover:bg-lilac hover:text-purple [&>svg]:shrink-0 [&>svg]:text-base";
@@ -32,14 +34,16 @@ export function DashboardSidebar({
         >
             <div className="flex items-center justify-between px-3.5 pb-11">
                 <Logo />
-                <button
+                <Button
                     type="button"
+                    variant="text"
+                    size="sm"
                     onClick={onClose}
                     aria-label="Close navigation"
-                    className="border-0 bg-transparent text-lg text-grey md:hidden"
+                    className="p-0 text-lg text-grey md:hidden"
                 >
                     <FiX />
-                </button>
+                </Button>
             </div>
 
             <div className="mx-3.5 mb-3 text-[10px] font-extrabold tracking-widest text-grey-light">
@@ -56,36 +60,39 @@ export function DashboardSidebar({
                 >
                     <FiGrid /> Overview
                 </a>
-                <button
+                <Button
                     type="button"
+                    variant="text"
                     onClick={() => onSelectTab("upcoming")}
-                    className={SIDEBAR_LINK}
+                    className={`${SIDEBAR_LINK} justify-start font-bold`}
                 >
                     <FiCalendar /> My meetings{" "}
                     <span className="ml-auto rounded-md bg-lilac px-1.5 py-0.5 text-[10px] text-purple">
                         {upcomingCount}
                     </span>
-                </button>
-                <button
+                </Button>
+                <Button
                     type="button"
+                    variant="text"
                     onClick={onOpenJoin}
-                    className={SIDEBAR_LINK}
+                    className={`${SIDEBAR_LINK} justify-start font-bold`}
                 >
                     <FiLink /> Join a meeting
-                </button>
+                </Button>
             </nav>
 
             <div className="mx-3.5 mb-3 mt-9 text-[10px] font-extrabold tracking-widest text-grey-light">
                 PREFERENCES
             </div>
             <nav className="flex flex-col gap-1">
-                <button
+                <Button
                     type="button"
+                    variant="text"
                     onClick={onOpenSettings}
-                    className={SIDEBAR_LINK}
+                    className={`${SIDEBAR_LINK} justify-start font-bold`}
                 >
                     <FiSettings /> Settings
-                </button>
+                </Button>
                 <a href="mailto:hello@huddle.example" className={SIDEBAR_LINK}>
                     <FiHelpCircle /> Help & support
                 </a>
@@ -100,23 +107,26 @@ export function DashboardSidebar({
                     <p className="mb-4 mt-1.5 text-xs leading-relaxed text-grey-dark">
                         Your next great conversation is just one click away.
                     </p>
-                    <button
+                    <Button
                         type="button"
+                        variant="text"
+                        size="sm"
                         onClick={onOpenJoin}
-                        className="flex items-center gap-1 border-0 bg-transparent p-0 text-xs font-extrabold text-purple"
+                        className="flex items-center gap-1 p-0 text-xs font-extrabold text-purple"
                     >
                         Invite someone <FiArrowUpRight />
-                    </button>
+                    </Button>
                 </div>
 
-                <a href="/" className={`${SIDEBAR_LINK} mb-3`}>
+                <Link to="/" className={`${SIDEBAR_LINK} mb-3`}>
                     <FiLogOut /> Back to home
-                </a>
+                </Link>
 
-                <button
+                <Button
                     type="button"
+                    variant="text"
                     onClick={onOpenSettings}
-                    className="flex w-full items-center gap-2.5 border-0 border-t border-cream-dark bg-white px-1.5 pt-4 text-left"
+                    className="flex w-full items-center justify-start gap-2.5 rounded-none border-0 border-t border-cream-dark bg-white px-1.5 pt-4 text-left"
                 >
                     <span className="grid size-9 place-items-center rounded-full bg-lilac text-xs font-extrabold text-purple">
                         {displayName.charAt(0).toUpperCase()}
@@ -128,7 +138,7 @@ export function DashboardSidebar({
                         </small>
                     </span>
                     <FiMoreHorizontal className="ml-auto text-grey-light" />
-                </button>
+                </Button>
             </div>
         </aside>
     );
