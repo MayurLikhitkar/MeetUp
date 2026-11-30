@@ -22,6 +22,7 @@ import { DEMO_MEETING, DEFAULT_MEETING_PREFERENCES, STORAGE_KEYS } from "../util
 import { createMeetingRequest, fetchMeetings } from "../services/meetingService";
 import type { Meeting, MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
+import useAuth from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
 
 const QUICK_CARD =
@@ -36,6 +37,7 @@ export type { Meeting };
 
 const Dashboard = () => {
     const navigate = useNavigate();
+    const { user, logout } = useAuth();
 
     const [meetings, setMeetings] = useState<Meeting[]>([]);
     const [loading, setLoading] = useState(true);
@@ -51,9 +53,15 @@ const Dashboard = () => {
     const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_PREFERENCES);
 
     useEffect(() => {
+        if (user?.name) {
+            setDisplayName(user.name);
+        }
+    }, [user]);
+
+    useEffect(() => {
         fetchMeetings()
             .then((data) => setMeetings(data))
-            .catch(() => {})
+            .catch(() => { })
             .finally(() => setLoading(false));
     }, []);
 
@@ -83,7 +91,7 @@ const Dashboard = () => {
             if (values) {
                 setToast("Meeting scheduled successfully");
             } else {
-                navigate(`/lobby?code=${data.meetingCode}&host=1`);
+                await navigate(`/lobby?code=${data.meetingCode}&host=1`);
             }
         } catch (error) {
             setToast(
@@ -105,8 +113,8 @@ const Dashboard = () => {
         }
     };
 
-    const handleJoinFromModal = ({ code }: JoinMeetingFields) => {
-        navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+    const handleJoinFromModal = async ({ code }: JoinMeetingFields) => {
+        await navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
     const handleSavePreferences = (name: string, updatedPrefs: MeetingSettings) => {
@@ -154,6 +162,15 @@ const Dashboard = () => {
                     setModal("settings");
                     setSidebarOpen(false);
                 }}
+                userEmail={user?.email}
+                onLogout={
+                    user
+                        ? async () => {
+                            await logout();
+                            await navigate("/login");
+                        }
+                        : undefined
+                }
             />
 
             <div className="min-w-0 flex-1">
@@ -318,11 +335,10 @@ const Dashboard = () => {
                                             variant="text"
                                             size="sm"
                                             onClick={() => setTab(key)}
-                                            className={`relative whitespace-nowrap rounded-none p-0 pb-3 text-xs font-bold ${
-                                                tab === key
-                                                    ? "text-purple after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-purple after:content-['']"
-                                                    : "text-grey-light"
-                                            }`}
+                                            className={`relative whitespace-nowrap rounded-none p-0 pb-3 text-xs font-bold ${tab === key
+                                                ? "text-purple after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-purple after:content-['']"
+                                                : "text-grey-light"
+                                                }`}
                                         >
                                             {label}
                                         </Button>

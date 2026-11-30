@@ -1,0 +1,81 @@
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+    fetchCurrentUser,
+    loginUser,
+    logoutUser,
+    registerUser,
+} from "../services/authService";
+import type { LoginPayload, RegisterPayload, User } from "../types/auth";
+import { STORAGE_KEYS } from "../utils/constants";
+import AuthContext from "./authContextValue";
+
+const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+    const [user, setUser] = useState<User | null>(null);
+    const [loading, setLoading] = useState(true);
+
+    const syncUser = useCallback((nextUser: User | null) => {
+        setUser(nextUser);
+        if (nextUser?.name) {
+            localStorage.setItem(STORAGE_KEYS.HUDDLE_NAME, nextUser.name);
+        }
+    }, []);
+
+    const refreshProfile = useCallback(async () => {
+        const profile = await fetchCurrentUser();
+        syncUser(profile);
+        return profile;
+    }, [syncUser]);
+
+    useEffect(() => {
+        let active = true;
+
+        void (async () => {
+            try {
+                const profile = await fetchCurrentUser();
+                if (!active) return;
+                syncUser(profile);
+            } catch {
+                if (active) setUser(null);
+            } finally {
+                if (active) setLoading(false);
+            }
+        })();
+
+        return () => {
+            active = false;
+        };
+    }, [syncUser]);
+
+    const login = useCallback(
+        async (payload: LoginPayload) => {
+            const loggedInUser = await loginUser(payload);
+            syncUser(loggedInUser);
+            return loggedInUser;
+        },
+        [syncUser]
+    );
+
+    const register = useCallback(
+        async (payload: RegisterPayload) => {
+            const registeredUser = await registerUser(payload);
+            syncUser(registeredUser);
+            return registeredUser;
+        },
+        [syncUser]
+    );
+
+    const logout = useCallback(async () => {
+        await logoutUser();
+        setUser(null);
+    }, []);
+
+    return (
+        <AuthContext.Provider
+            value={{ user, loading, login, register, logout, refreshProfile }}
+        >
+            {children}
+        </AuthContext.Provider>
+    );
+}
+
+export default AuthProvider;

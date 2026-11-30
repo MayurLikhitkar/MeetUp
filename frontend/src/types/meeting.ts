@@ -1,3 +1,17 @@
+
+export const MEETING_STATUSES = ['scheduled', 'ongoing', 'ended', 'cancelled'] as const;
+export type MeetingStatus = typeof MEETING_STATUSES[number];
+
+export const PARTICIPANT_ROLES = ['host', 'participant'] as const;
+export type ParticipantRole = typeof PARTICIPANT_ROLES[number];
+
+export interface Participant {
+    user: string;
+    role: ParticipantRole;
+    joinedAt: Date;
+    leftAt?: Date | null;
+}
+
 export interface MeetingSettings {
     waitingRoom: boolean;
     allowScreenShare: boolean;
@@ -8,16 +22,18 @@ export interface MeetingSettings {
 export interface Meeting {
     id: string;
     title: string;
-    description: string;
+    description?: string;
     meetingCode: string;
-    hostName: string;
-    status: string;
+    hostId: string;
+    status: MeetingStatus;
     isInstant: boolean;
-    scheduledStartTime: string | null;
-    startedAt: string | null;
-    endedAt: string | null;
-    createdAt: string;
+    scheduledStartTime?: Date | null;
+    startedAt?: Date | null;
+    endedAt?: Date | null;
+    participants: Participant[];
     settings: MeetingSettings;
+    createdAt: Date;
+    updatedAt: Date;
 }
 
 export interface CreateMeetingPayload {

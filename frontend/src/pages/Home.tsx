@@ -9,6 +9,7 @@ import { twMerge } from "tailwind-merge";
 import Logo from "../components/common/Logo";
 import Button from "../components/templates/Button";
 import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/JoinMeetingModal";
+import useAuth from "../context/useAuth";
 import { AVATAR, KICKER, PAGE } from "../utils/ui";
 import { faces } from "../utils/content";
 import LogoImage from "../assets/images/logo.png"
@@ -55,6 +56,7 @@ const CALL_CAPABILITIES = [
 
 const Home = () => {
     const navigate = useNavigate();
+    const { user } = useAuth();
     const [menuOpen, setMenuOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);
 
@@ -94,12 +96,12 @@ const Home = () => {
                     </Link>
                 </nav>
                 <div className="flex items-center gap-4">
-                    <Button size="md" onClick={() => navigate("/dashboard")} className="hidden md:block">
-                        Log in
+                    <Button size="md" onClick={() => navigate(user ? "/dashboard" : "/login")} className="hidden md:block">
+                        {user ? "Dashboard" : "Log in"}
                     </Button>
                     <Button
                         variant="black"
-                        onClick={() => navigate("/dashboard")}
+                        onClick={() => navigate(user ? "/dashboard" : "/signup")}
                         size="md"
                     >
                         Get started <FiArrowUpRight />

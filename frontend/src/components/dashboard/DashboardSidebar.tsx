@@ -11,20 +11,24 @@ interface DashboardSidebarProps {
     activeTab: "all" | "upcoming" | "past";
     upcomingCount: number;
     displayName: string;
+    userEmail?: string;
     onClose: () => void;
     onSelectTab: (tab: "all" | "upcoming" | "past") => void;
     onOpenJoin: () => void;
     onOpenSettings: () => void;
+    onLogout?: () => void;
 }
 
 export function DashboardSidebar({
     isOpen,
     upcomingCount,
     displayName,
+    userEmail,
     onClose,
     onSelectTab,
     onOpenJoin,
     onOpenSettings,
+    onLogout,
 }: DashboardSidebarProps) {
     return (
         <aside
@@ -118,9 +122,20 @@ export function DashboardSidebar({
                     </Button>
                 </div>
 
-                <Link to="/" className={`${SIDEBAR_LINK} mb-3`}>
-                    <FiLogOut /> Back to home
-                </Link>
+                {onLogout ? (
+                    <Button
+                        type="button"
+                        variant="text"
+                        onClick={onLogout}
+                        className={`${SIDEBAR_LINK} mb-3 justify-start font-bold text-error hover:bg-error-light/15 hover:text-error-dark`}
+                    >
+                        <FiLogOut /> Log out
+                    </Button>
+                ) : (
+                    <Link to="/" className={`${SIDEBAR_LINK} mb-3`}>
+                        <FiLogOut /> Back to home
+                    </Link>
+                )}
 
                 <Button
                     type="button"
@@ -133,8 +148,8 @@ export function DashboardSidebar({
                     </span>
                     <span>
                         <strong className="block text-xs text-ink">{displayName}</strong>
-                        <small className="mt-0.5 block text-[10px] text-grey-light">
-                            Personal workspace
+                        <small className="mt-0.5 block truncate text-[10px] text-grey-light">
+                            {userEmail || "Personal workspace"}
                         </small>
                     </span>
                     <FiMoreHorizontal className="ml-auto text-grey-light" />

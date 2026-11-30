@@ -18,6 +18,6 @@ export const DIALOG_SUB = "m-0 mb-6 text-[12px] leading-[1.6] text-grey";
 export const CLOSE_BTN = "absolute right-5 top-5 grid size-[28px] place-items-center rounded-[7px] border-0 bg-cream-light text-[15px] text-grey-dark";
 export const LABEL = "mb-[7px] mt-[13px] block text-[11px] font-extrabold text-ink";
 export const INPUT = "w-full rounded-lg border border-cream-dark bg-white px-3 py-[11px] text-[12px] text-ink outline-none placeholder:text-grey-light focus:border-purple-light focus:ring-[3px] focus:ring-lilac";
-export const FORM_ERROR = "mt-1 block min-h-[14px] text-[11px] text-error";
+export const FORM_ERROR = "mt-1 mb-2 block min-h-[14px] text-[11px] text-error";
 
 export const AVATAR = "grid size-[34px] -ml-[5px] place-items-center rounded-full border-[3px] border-cream object-cover";

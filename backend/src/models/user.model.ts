@@ -1,7 +1,6 @@
 import mongoose, { type Document, Schema } from 'mongoose';
 import { USER_ROLES, type UserRole } from '../types/user.types.js';
 
-
 export interface IUser extends Document {
     name: string;
     email: string;
