@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     FiCheck,
     FiChevronDown,
@@ -26,8 +26,9 @@ const VIDEO_NAME =
 
 const Room = () => {
     const navigate = useNavigate();
+    const { code: paramCode } = useParams();
     const [searchParams] = useSearchParams();
-    const code = (searchParams.get("code") || "DEMO-ROOM").toUpperCase();
+    const code = (paramCode || searchParams.get("code") || "DEMO-ROOM").toUpperCase();
     const isHost = searchParams.get("host") === "1";
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);

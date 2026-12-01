@@ -17,6 +17,9 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
     const isOngoing = meeting.status === "ongoing";
     const isScheduled = meeting.status === "scheduled";
     const isEnded = meeting.status === "ended";
+    const isCancelled = meeting.status === "cancelled";
+    const isInactive = isEnded || isCancelled;
+    const participantCount = meeting.participants?.length || 1;
 
     return (
         <div className="flex min-h-28 flex-wrap items-start gap-2.5 rounded-xl border border-cream-dark bg-white p-3 xs:items-center md:gap-4 md:px-4 md:py-3.5">
@@ -36,11 +39,13 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
                     </h3>
                     <span
                         className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                            isEnded
-                                ? "bg-cream-light text-grey"
-                                : isScheduled
-                                    ? "bg-lilac text-purple"
-                                    : "bg-success-light/30 text-success-dark"
+                            isCancelled
+                                ? "bg-error-light/20 text-error-dark"
+                                : isEnded
+                                    ? "bg-cream-light text-grey"
+                                    : isScheduled
+                                        ? "bg-lilac text-purple"
+                                        : "bg-success-light/30 text-success-dark"
                         }`}
                     >
                         <span className="size-1.5 rounded-full bg-current" />
@@ -50,7 +55,9 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
                                 ? "Live now"
                                 : isScheduled
                                     ? "Scheduled"
-                                    : "Ended"}
+                                    : isCancelled
+                                        ? "Cancelled"
+                                        : "Ended"}
                     </span>
                 </div>
                 <p className="mb-1.5 mt-2 flex items-center gap-1.5 whitespace-nowrap text-[11px] text-grey-light [&_svg]:text-xs">
@@ -61,7 +68,8 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
                             hour: "numeric",
                             minute: "2-digit",
                         })}{" "}
-                    <span className="mx-1">·</span> <FiUsers /> Hosted by {meeting.hostName}
+                    <span className="mx-1">·</span> <FiUsers /> {participantCount}{" "}
+                    {participantCount === 1 ? "participant" : "participants"}
                 </p>
                 <span className="text-[10px] font-bold tracking-wider text-grey-light">
                     {meeting.meetingCode}
@@ -87,7 +95,7 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
                     onClick={() => onJoin(meeting.meetingCode)}
                     className="h-8 gap-1.5 px-3 text-[11px] font-extrabold"
                 >
-                    {isEnded ? "View room" : "Join"} <FiArrowRight />
+                    {isInactive ? "View room" : "Join"} <FiArrowRight />
                 </Button>
             </div>
         </div>

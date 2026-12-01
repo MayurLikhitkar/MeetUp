@@ -1,4 +1,5 @@
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -35,9 +36,12 @@ const Login = () => {
         setServerError("");
         try {
             await login(values);
+            toast.success("Logged in successfully");
             await navigate("/dashboard");
         } catch (err) {
-            setServerError(err instanceof Error ? err.message : "Could not log in");
+            const message = err instanceof Error ? err.message : "Could not log in";
+            setServerError(message);
+            toast.error(message);
         }
     };
 

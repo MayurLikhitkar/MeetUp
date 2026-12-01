@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
 import {
     FiCalendar,
-    FiCheck,
     FiMenu,
     FiMoreHorizontal,
     FiPlus,
@@ -45,7 +45,6 @@ const Dashboard = () => {
     const [tab, setTab] = useState<"all" | "upcoming" | "past">("all");
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);
-    const [toast, setToast] = useState("");
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [displayName, setDisplayName] = useState<string>(
         () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
@@ -65,12 +64,6 @@ const Dashboard = () => {
             .finally(() => setLoading(false));
     }, []);
 
-    useEffect(() => {
-        if (!toast) return;
-        const timer = setTimeout(() => setToast(""), 3500);
-        return () => clearTimeout(timer);
-    }, [toast]);
-
     async function handleCreateMeeting(values?: ScheduleFormFields) {
         setBusy(true);
         try {
@@ -89,12 +82,12 @@ const Dashboard = () => {
             setModal(null);
 
             if (values) {
-                setToast("Meeting scheduled successfully");
+                toast.success("Meeting scheduled successfully");
             } else {
                 await navigate(`/lobby?code=${data.meetingCode}&host=1`);
             }
         } catch (error) {
-            setToast(
+            toast.error(
                 error instanceof Error ? error.message : "Could not create meeting"
             );
         } finally {
@@ -107,9 +100,9 @@ const Dashboard = () => {
             await navigator.clipboard.writeText(
                 `${window.location.origin}/lobby?code=${code}`
             );
-            setToast("Meeting link copied to clipboard");
+            toast.success("Meeting link copied to clipboard");
         } catch {
-            setToast("Unable to copy link");
+            toast.error("Unable to copy link");
         }
     };
 
@@ -123,18 +116,23 @@ const Dashboard = () => {
         setDisplayName(cleanName);
         setPreferences(updatedPrefs);
         setModal(null);
-        setToast("Preferences saved");
+        toast.success("Preferences saved");
     };
 
     const visibleMeetings = (meetings.length ? meetings : [DEMO_MEETING]).filter(
-        (m) =>
-            (tab === "all" ||
-                (tab === "upcoming" ? m.status !== "ended" : m.status === "ended")) &&
-            (m.title.toLowerCase().includes(search.toLowerCase()) ||
-                m.meetingCode.toLowerCase().includes(search.toLowerCase()))
+        (m) => {
+            const isPast = m.status === "ended" || m.status === "cancelled";
+            return (
+                (tab === "all" || (tab === "upcoming" ? !isPast : isPast)) &&
+                (m.title.toLowerCase().includes(search.toLowerCase()) ||
+                    m.meetingCode.toLowerCase().includes(search.toLowerCase()))
+            );
+        }
     );
 
-    const upcomingCount = meetings.filter((m) => m.status !== "ended").length;
+    const upcomingCount = meetings.filter(
+        (m) => m.status !== "ended" && m.status !== "cancelled"
+    ).length;
     const dateLabel = new Intl.DateTimeFormat("en-US", {
         weekday: "long",
         month: "long",
@@ -428,12 +426,6 @@ const Dashboard = () => {
                     </div>
                 </div>
             </div>
-
-            {toast && (
-                <div className="fixed bottom-6 right-6 z-20 flex items-center gap-2 rounded-lg bg-ink px-4 py-3 text-xs text-white shadow-xl [&>svg]:text-success-light">
-                    <FiCheck /> {toast}
-                </div>
-            )}
 
             <ScheduleMeetingModal
                 isOpen={modal === "schedule"}

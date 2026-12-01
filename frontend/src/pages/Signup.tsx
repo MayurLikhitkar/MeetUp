@@ -1,4 +1,5 @@
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { Link, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -37,9 +38,12 @@ const Signup = () => {
         setServerError("");
         try {
             await registerAccount(values);
+            toast.success("Account created successfully");
             await navigate("/dashboard");
         } catch (err) {
-            setServerError(err instanceof Error ? err.message : "Could not create account");
+            const message = err instanceof Error ? err.message : "Could not create account";
+            setServerError(message);
+            toast.error(message);
         }
     };
 console.log(API_URL)

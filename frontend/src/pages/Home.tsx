@@ -87,13 +87,15 @@ const Home = () => {
                     >
                         How it works
                     </a>
-                    <Link
-                        to="/dashboard"
-                        onClick={() => setMenuOpen(false)}
-                        className="p-3 text-sm font-semibold text-grey transition-colors hover:text-purple lg:p-0"
-                    >
-                        Your meetings
-                    </Link>
+                    {user && (
+                        <Link
+                            to="/dashboard"
+                            onClick={() => setMenuOpen(false)}
+                            className="p-3 text-sm font-semibold text-grey transition-colors hover:text-purple lg:p-0"
+                        >
+                            Your meetings
+                        </Link>
+                    )}
                 </nav>
                 <div className="flex items-center gap-4">
                     <Button size="md" onClick={() => navigate(user ? "/dashboard" : "/login")} className="hidden md:block">
