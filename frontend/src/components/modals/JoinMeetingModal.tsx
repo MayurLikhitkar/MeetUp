@@ -19,7 +19,7 @@ interface JoinMeetingModalProps {
     onClose: () => void;
     onSubmit: (fields: JoinMeetingFields) => void;
 }
-const JoinMeetingModal: React.FC<JoinMeetingModalProps> = ({ isOpen, onClose, onSubmit }) => {
+const JoinMeetingModal = ({ isOpen, onClose, onSubmit }: JoinMeetingModalProps) => {
     const {
         register,
         handleSubmit,
@@ -37,7 +37,7 @@ const JoinMeetingModal: React.FC<JoinMeetingModalProps> = ({ isOpen, onClose, on
                 <Label label="Meeting code" htmlFor="home-code" />
                 <Input
                     id="home-code"
-                    placeholder="e.g. HDL-A1B2C3"
+                    placeholder="e.g. abc-defg-hij"
                     {...register("code")}
                     autoFocus
                 />

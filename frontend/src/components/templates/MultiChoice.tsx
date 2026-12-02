@@ -11,7 +11,7 @@ export interface MultiChoiceProps extends Omit<React.HTMLAttributes<HTMLDivEleme
     hasError?: boolean;
 }
 
-const MultiChoice: React.FC<MultiChoiceProps> = ({
+const MultiChoice = ({
     options,
     value = [],
     onChange,
@@ -20,7 +20,7 @@ const MultiChoice: React.FC<MultiChoiceProps> = ({
     hasError = false,
     className,
     id = 'mcq',
-}) => {
+}: MultiChoiceProps) => {
     const handleChange = (optId: string) => {
         if (disabled) return;
 

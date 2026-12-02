@@ -60,8 +60,8 @@ const Home = () => {
     const [menuOpen, setMenuOpen] = useState(false);
     const [joinOpen, setJoinOpen] = useState(false);
 
-    const handleJoin = ({ code }: JoinMeetingFields) => {
-        navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+    const handleJoin = async ({ code }: JoinMeetingFields) => {
+        await navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
     return (

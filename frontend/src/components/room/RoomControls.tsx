@@ -28,7 +28,7 @@ interface RoomControlsProps {
     onTogglePanel: (panel: "chat" | "people" | "info") => void;
 }
 
-export function RoomControls({
+const RoomControls = ({
     title,
     micOn,
     cameraOn,
@@ -40,7 +40,7 @@ export function RoomControls({
     onToggleSharing,
     onOpenLeaveModal,
     onTogglePanel,
-}: RoomControlsProps) {
+}: RoomControlsProps) => {
     return (
         <footer className="grid h-18 shrink-0 grid-cols-[1fr_auto] items-center border-t border-grey-dark bg-ink px-2.5 xs:grid-cols-[1fr_auto_1fr] md:h-20 md:px-6">
             <div className="hidden items-center gap-3 text-xs text-gray xs:flex">

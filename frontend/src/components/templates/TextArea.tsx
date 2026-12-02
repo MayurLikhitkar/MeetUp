@@ -1,7 +1,7 @@
-import React, { type TextareaHTMLAttributes } from 'react'
+import { type TextareaHTMLAttributes } from 'react'
 import { twMerge } from 'tailwind-merge'
 
-const TextArea: React.FC<TextareaHTMLAttributes<HTMLTextAreaElement>> = ({ className, ...props }) => {
+const TextArea = ({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) => {
     return (
         <textarea
             className={twMerge(

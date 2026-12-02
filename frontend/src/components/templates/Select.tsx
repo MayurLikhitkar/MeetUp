@@ -1,73 +1,95 @@
-import React from 'react';
+import { forwardRef, type Ref } from 'react';
 import ReactSelect, {
-    type ClassNamesConfig, type GroupBase, type Props as ReactSelectProps,
+    type ClassNamesConfig,
+    type GroupBase,
+    type Props as ReactSelectProps,
+    type SelectInstance,
 } from 'react-select';
 import { twMerge } from 'tailwind-merge';
 
-type Option = {
+export interface SelectOption<T = string> {
     label: string;
-    value: string | number | boolean;
-};
-
-interface SelectProps extends Omit<ReactSelectProps<Option, false, GroupBase<Option>>, 'value' | 'onChange'> {
-    value: string | number | boolean;
-    options: Option[];
-    placeholder?: string;
-    onChange?: (value: string | number | boolean) => void;
+    value: T;
 }
 
-const Select: React.FC<SelectProps> = ({ value, id, placeholder, className, options, onChange, classNames: extraClassNames, ...rest }) => {
+export interface SelectProps<T = string>
+    extends Omit<ReactSelectProps<SelectOption<T>, false, GroupBase<SelectOption<T>>>, 'value' | 'onChange' | 'options'> {
+    value?: T | null;
+    options: SelectOption<T>[];
+    onChange?: (value: T | null) => void;
+    hasError?: boolean;
+}
 
-    const baseClassNames: ClassNamesConfig<Option, false, GroupBase<Option>> = {
-        control: () =>
+function SelectInner<T>(
+    {
+        value,
+        options,
+        onChange,
+        hasError = false,
+        className,
+        classNames: extraClassNames,
+        id,
+        ...rest
+    }: SelectProps<T>,
+    ref: Ref<SelectInstance<SelectOption<T>, false, GroupBase<SelectOption<T>>>>
+) {
+    const baseClassNames: ClassNamesConfig<SelectOption<T>, false, GroupBase<SelectOption<T>>> = {
+        control: ({ isFocused }) =>
             twMerge(
-                'rounded-lg bg-white px-1 py-2 h-full cursor-pointer! transition-all border border-cream-dark hover:border-purple-light outline-none focus:border-purple-light',
+                'min-h-10 rounded-lg border bg-white px-2 text-xs text-ink transition-colors cursor-pointer',
+                hasError
+                    ? 'border-error focus-within:ring-3 focus-within:ring-error-light/30'
+                    : isFocused
+                        ? 'border-purple-light ring-3 ring-lilac'
+                        : 'border-cream-dark hover:border-purple-light',
                 className
             ),
-        valueContainer: () => 'px-2 text-ink',
-        singleValue: () => 'text-ink text-sm',
-        placeholder: () => 'text-grey-light text-sm',
+        valueContainer: () => 'gap-1 px-1',
+        placeholder: () => 'text-grey-light',
+        singleValue: () => 'text-ink',
         input: () => 'text-ink',
-        menu: () => 'rounded-lg border border-cream-dark bg-white shadow-xl overflow-hidden',
-        menuList: () => 'p-1.5 flex flex-col gap-1',
+        menu: () => 'mt-1.5 rounded-lg border border-cream-dark bg-white shadow-xl overflow-hidden',
+        menuList: () => 'p-1.5 flex flex-col gap-0.5',
         option: ({ isSelected, isFocused }) =>
             twMerge(
-                'rounded-md text-md! px-3 py-1 cursor-pointer transition-colors text-center',
+                'rounded-md px-3 py-2 text-xs cursor-pointer transition-colors',
                 isSelected
-                    ? 'bg-purple text-white font-medium'
+                    ? 'bg-purple text-white font-semibold'
                     : isFocused
                         ? 'bg-lilac text-purple'
                         : 'text-ink'
             ),
-        dropdownIndicator: ({ isFocused, selectProps }) =>
+        dropdownIndicator: ({ selectProps }) =>
             twMerge(
-                'px-2 transition-all duration-200',
-                isFocused ? 'text-purple' : 'text-grey-light hover:text-purple',
-                selectProps.menuIsOpen ? 'rotate-180' : 'rotate-0'
+                'px-1.5 text-grey-light hover:text-purple transition-transform duration-200',
+                selectProps.menuIsOpen && 'rotate-180'
             ),
-        clearIndicator: () => 'px-1 text-grey-light hover:text-error transition-colors',
+        clearIndicator: () => 'px-1 text-grey-light hover:text-error cursor-pointer',
         indicatorSeparator: () => 'hidden',
-        noOptionsMessage: () => 'text-grey-light text-sm py-2',
+        noOptionsMessage: () => 'py-2 text-xs text-grey-light',
     };
 
     return (
-        <ReactSelect
+        <ReactSelect<SelectOption<T>, false, GroupBase<SelectOption<T>>>
+            ref={ref}
             inputId={id}
             unstyled
             value={options.find((opt) => opt.value === value) ?? null}
             options={options}
-            placeholder={placeholder}
-            classNames={{
-                ...baseClassNames,
-                control: (state) => twMerge(baseClassNames.control?.(state), extraClassNames?.control?.(state)),
-            }}
-            menuPortalTarget={document.body}
-            menuPosition='fixed'
-            styles={{ menuPortal: base => ({ ...base, zIndex: 9999 }) }}
-            onChange={(opt) => onChange?.(opt?.value ?? '')}
+            onChange={(opt) => onChange?.(opt ? opt.value : null)}
+            classNames={{ ...baseClassNames, ...extraClassNames }}
+            menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
+            menuPosition="fixed"
+            styles={{ menuPortal: (base) => ({ ...base, zIndex: 9999 }) }}
             {...rest}
         />
-    )
-};
+    );
+}
+
+const Select = forwardRef(SelectInner) as <T = string>(
+    props: SelectProps<T> & {
+        ref?: Ref<SelectInstance<SelectOption<T>, false, GroupBase<SelectOption<T>>>>;
+    }
+) => ReturnType<typeof SelectInner>;
 
 export default Select;

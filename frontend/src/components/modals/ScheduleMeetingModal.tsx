@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FiArrowRight, FiCalendar } from "react-icons/fi";
@@ -8,6 +8,7 @@ import Input from "../templates/Input";
 import Label from "../templates/Label";
 import TextArea from "../templates/TextArea";
 import { FORM_ERROR } from "../../utils/ui";
+import DatePicker from "../templates/DatePicker";
 
 const scheduleSchema = z
     .object({
@@ -15,9 +16,9 @@ const scheduleSchema = z
             .string()
             .trim()
             .min(3, "Title must be at least 3 characters")
-            .max(160),
-        description: z.string().max(500),
-        date: z.string().min(1, "Choose a date"),
+            .max(100, "Title cannot exceed 100 characters"),
+        description: z.string().trim().max(500, "Description cannot exceed 500 characters"),
+        date: z.date({ message: "Choose a date" }),
         time: z.string().min(1, "Choose a time"),
     })
     .refine(
@@ -37,19 +38,20 @@ interface ScheduleMeetingModalProps {
     onSubmit: (values: ScheduleFormFields) => void;
 }
 
-export function ScheduleMeetingModal({
+const ScheduleMeetingModal = ({
     isOpen,
     isSubmitting,
     onClose,
     onSubmit,
-}: ScheduleMeetingModalProps) {
+}: ScheduleMeetingModalProps) => {
     const {
+        control,
         register,
         handleSubmit,
         formState: { errors },
     } = useForm<ScheduleFormFields>({
         resolver: zodResolver(scheduleSchema),
-        defaultValues: { title: "", description: "", date: "", time: "" },
+        defaultValues: { title: "", description: "", date: new Date(), time: "" },
     });
 
     return (
@@ -67,7 +69,7 @@ export function ScheduleMeetingModal({
                 />
                 <span className={FORM_ERROR}>{errors.title?.message}</span>
 
-                <label htmlFor="meeting-description" className="mb-[7px] mt-[13px] block text-[11px] font-extrabold text-ink">
+                <label htmlFor="meeting-description" className="mb-1.75 mt-3.25 block text-[11px] font-extrabold text-ink">
                     Description{" "}
                     <span className="font-medium text-grey-light">(optional)</span>
                 </label>
@@ -83,11 +85,18 @@ export function ScheduleMeetingModal({
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <Label label="Date" htmlFor="meeting-date" />
-                        <Input
-                            id="meeting-date"
-                            type="date"
-                            min={new Date().toISOString().split("T")[0]}
-                            {...register("date")}
+                        <Controller
+                            name="date"
+                            control={control}
+                            render={({ field, fieldState }) => (
+                                <DatePicker
+                                    id="meeting-date"
+                                    value={field.value}
+                                    onChange={field.onChange}
+                                    disabledDays={{ before: new Date() }}
+                                    hasError={Boolean(fieldState.error)}
+                                />
+                            )}
                         />
                         <span className={FORM_ERROR}>{errors.date?.message}</span>
                     </div>

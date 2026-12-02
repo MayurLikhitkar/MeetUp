@@ -1,4 +1,4 @@
-import React, { type LabelHTMLAttributes } from 'react'
+import { type LabelHTMLAttributes } from 'react'
 import { twMerge } from 'tailwind-merge'
 
 interface LabelProps extends LabelHTMLAttributes<HTMLLabelElement> {
@@ -6,7 +6,7 @@ interface LabelProps extends LabelHTMLAttributes<HTMLLabelElement> {
     required?: boolean;
 }
 
-const Label: React.FC<LabelProps> = ({ className, label, required = false, ...props }) => {
+const Label = ({ className, label, required = false, ...props }: LabelProps) => {
     return (
         <label
             className={twMerge('w-full mb-2 block text-xs font-extrabold text-ink', className)}

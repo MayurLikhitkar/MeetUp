@@ -10,13 +10,13 @@ interface LeaveMeetingModalProps {
     onLeave: (endForAll: boolean) => void;
 }
 
-export function LeaveMeetingModal({
+const LeaveMeetingModal = ({
     isOpen,
     isHost,
     isSubmitting,
     onClose,
     onLeave,
-}: LeaveMeetingModalProps) {
+}: LeaveMeetingModalProps) => {
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Heading out?" icon={FiPhoneOff}>
             <p className="mb-6 text-xs leading-relaxed text-grey">

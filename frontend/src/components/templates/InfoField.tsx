@@ -1,4 +1,3 @@
-import React from 'react'
 import Label from './Label';
 
 interface InfoFieldProps {
@@ -7,7 +6,7 @@ interface InfoFieldProps {
     withLabel?: boolean;
 }
 
-const InfoField: React.FC<InfoFieldProps> = ({ label, value, withLabel = true, }) => {
+const InfoField = ({ label, value, withLabel = true }: InfoFieldProps) => {
     return (
         <div className='w-full'>
             {withLabel && (

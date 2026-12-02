@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { MdClose } from 'react-icons/md';
 import { twMerge } from 'tailwind-merge';
 import Button from '../templates/Button';
@@ -28,7 +28,7 @@ const maxWidthClasses = {
     full: 'max-w-full m-4',
 };
 
-const Modal: React.FC<ModalProps> = ({
+const Modal = ({
     isOpen,
     onClose,
     title,
@@ -36,7 +36,7 @@ const Modal: React.FC<ModalProps> = ({
     children,
     className,
     maxWidth = 'md',
-}) => {
+}: ModalProps) => {
     const modalRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -63,7 +63,7 @@ const Modal: React.FC<ModalProps> = ({
 
     return (
         <div
-            className="fixed inset-0 z-[9999] flex items-center justify-center bg-ink/50 backdrop-blur-sm p-4 animate-in fade-in duration-200 m-0"
+            className="fixed inset-0 z-9999 flex items-center justify-center bg-ink/50 backdrop-blur-sm p-4 animate-in fade-in duration-200 m-0"
             onClick={handleBackdropClick}
         >
             <div
@@ -76,7 +76,7 @@ const Modal: React.FC<ModalProps> = ({
             >
                 {/* Header */}
                 <div className="flex items-center justify-between px-6 py-4 border-b border-cream-dark">
-                    <h2 className="text-xl font-semibold text-ink flex items-center gap-3">{Icon && <Icon className='inline-block'/>}{title}</h2>
+                    <h2 className="text-xl font-semibold text-ink flex items-center gap-3">{Icon && <Icon className='inline-block' />}{title}</h2>
                     <Button
                         onClick={onClose}
                         variant="text"

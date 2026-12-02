@@ -1,4 +1,5 @@
 import z from 'zod';
+import { MEETING_STATUSES } from '../types/meeting.types.js';
 
 const meetingSettingsSchema = z
     .object({
@@ -25,6 +26,7 @@ export const createMeetingSchema = z
         isInstant: z.boolean().default(true),
         scheduledStartTime: z.iso
             .datetime({ error: 'scheduledStartTime must be a valid ISO datetime string' })
+            .nullable()
             .optional(),
         settings: meetingSettingsSchema,
     })
@@ -47,18 +49,11 @@ export const meetingCodeParamSchema = z.object({
 export const updateMeetingSettingsSchema = z.object({
     title: z.string().trim().min(3).max(100).optional(),
     description: z.string().trim().max(500).optional(),
-    settings: z
-        .object({
-            waitingRoom: z.boolean().optional(),
-            allowScreenShare: z.boolean().optional(),
-            allowChat: z.boolean().optional(),
-            muteOnEntry: z.boolean().optional(),
-        })
-        .optional(),
+    settings: meetingSettingsSchema,
 });
 
 export const listMeetingsQuerySchema = z.object({
-    status: z.enum(['scheduled', 'ongoing', 'ended', 'cancelled']).optional(),
+    status: z.enum(MEETING_STATUSES).optional(),
 });
 
 export type CreateMeetingData = z.infer<typeof createMeetingSchema>;

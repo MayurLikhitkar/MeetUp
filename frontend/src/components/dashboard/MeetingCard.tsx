@@ -9,7 +9,7 @@ interface MeetingCardProps {
     onJoin: (code: string) => void;
 }
 
-export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps) {
+const MeetingCard = ({ meeting, index, onCopy, onJoin }: MeetingCardProps) => {
     const meetingDate = new Date(meeting.scheduledStartTime || meeting.createdAt);
     const day = meetingDate.toLocaleDateString("en-US", { day: "2-digit" });
     const month = meetingDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
@@ -24,9 +24,8 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
     return (
         <div className="flex min-h-28 flex-wrap items-start gap-2.5 rounded-xl border border-cream-dark bg-white p-3 xs:items-center md:gap-4 md:px-4 md:py-3.5">
             <div
-                className={`flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-lg ${
-                    index % 2 ? "bg-cream text-warn-dark" : "bg-lilac text-purple"
-                }`}
+                className={`flex h-16 w-14 shrink-0 flex-col items-center justify-center rounded-lg ${index % 2 ? "bg-cream text-warn-dark" : "bg-lilac text-purple"
+                    }`}
             >
                 <strong className="font-display text-xl leading-tight">{day}</strong>
                 <span className="text-[10px] font-extrabold tracking-wider">{month}</span>
@@ -38,15 +37,14 @@ export function MeetingCard({ meeting, index, onCopy, onJoin }: MeetingCardProps
                         {meeting.title}
                     </h3>
                     <span
-                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
-                            isCancelled
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold ${isCancelled
                                 ? "bg-error-light/20 text-error-dark"
                                 : isEnded
                                     ? "bg-cream-light text-grey"
                                     : isScheduled
                                         ? "bg-lilac text-purple"
                                         : "bg-success-light/30 text-success-dark"
-                        }`}
+                            }`}
                     >
                         <span className="size-1.5 rounded-full bg-current" />
                         {meeting.id === "demo"

@@ -14,9 +14,7 @@ interface TooltipProps {
     | 'bottom-right';
 }
 
-const Tooltip: React.FC<TooltipProps> = ({ children, text, position = 'top' }) => {
-
-    // Positioning classes (Tailwind-based)
+const Tooltip = ({ children, text, position = 'top' }: TooltipProps) => {
     const positions: Record<string, string> = {
         top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
         topLeft: 'bottom-full left-0 mb-2',
@@ -42,7 +40,7 @@ const Tooltip: React.FC<TooltipProps> = ({ children, text, position = 'top' }) =
                     transition-all duration-200 pointer-events-none
                     opacity-0 scale-95
                     group-hover:opacity-100 group-hover:scale-100
-                    [&:has(:focus-visible)]:opacity-100 [&:has(:focus-visible)]:scale-100
+                    has-focus-visible:opacity-100 has-focus-visible:scale-100
                     ${positions[normalizedPosition] ?? positions['top']}
                 `}
             >

@@ -38,11 +38,10 @@ export interface Meeting {
 
 export interface CreateMeetingPayload {
     title: string;
-    description: string;
-    hostName: string;
+    description?: string;
     isInstant: boolean;
-    scheduledStartTime: string | null;
-    settings: MeetingSettings;
+    scheduledStartTime?: string | null;
+    settings?: Partial<MeetingSettings>;
 }
 
 export interface ChatMessage {

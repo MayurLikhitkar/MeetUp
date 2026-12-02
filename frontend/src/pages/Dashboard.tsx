@@ -11,9 +11,9 @@ import {
     FiLink as FiLinkIcon,
     FiArrowUpRight,
 } from "react-icons/fi";
-import { DashboardSidebar } from "../components/dashboard/DashboardSidebar";
-import { MeetingCard } from "../components/dashboard/MeetingCard";
-import { ScheduleMeetingModal, type ScheduleFormFields } from "../components/modals/ScheduleMeetingModal";
+import DashboardSidebar from "../components/dashboard/DashboardSidebar";
+import MeetingCard from "../components/dashboard/MeetingCard";
+import ScheduleMeetingModal, { type ScheduleFormFields } from "../components/modals/ScheduleMeetingModal";
 import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/JoinMeetingModal";
 import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
@@ -24,6 +24,7 @@ import type { Meeting, MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
 import useAuth from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
+import { format } from "date-fns";
 
 const QUICK_CARD =
     "relative grid h-24 grid-cols-[40px_1fr] content-center gap-x-3 overflow-hidden rounded-xl border border-cream-dark bg-white px-4 py-3.5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg md:flex md:h-36 md:flex-col md:items-stretch md:gap-x-0";
@@ -46,16 +47,12 @@ const Dashboard = () => {
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [displayName, setDisplayName] = useState<string>(
-        () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
-    );
+    const [displayNameOverride, setDisplayName] = useState<string | null>(null);
+    const displayName =
+        displayNameOverride ??
+        user?.name ??
+        (localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You");
     const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_PREFERENCES);
-
-    useEffect(() => {
-        if (user?.name) {
-            setDisplayName(user.name);
-        }
-    }, [user]);
 
     useEffect(() => {
         fetchMeetings()
@@ -70,10 +67,9 @@ const Dashboard = () => {
             const data = await createMeetingRequest({
                 title: values?.title || "Quick catch-up",
                 description: values?.description || "",
-                hostName: displayName,
                 isInstant: !values,
                 scheduledStartTime: values
-                    ? new Date(`${values.date}T${values.time}`).toISOString()
+                    ? new Date(`${format(values.date, "yyyy-MM-dd")}T${values.time}`).toISOString()
                     : null,
                 settings: preferences,
             });

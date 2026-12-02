@@ -36,7 +36,7 @@ interface RoomSidePanelProps {
     onSendMessage: (fields: MessageFields) => void;
 }
 
-export function RoomSidePanel({
+const RoomSidePanel = ({
     panel,
     name,
     isHost,
@@ -50,7 +50,7 @@ export function RoomSidePanel({
     onClose,
     onCopy,
     onSendMessage,
-}: RoomSidePanelProps) {
+}: RoomSidePanelProps) => {
     const {
         register,
         handleSubmit,

@@ -9,7 +9,7 @@ import type { LoginPayload, RegisterPayload, User } from "../types/auth";
 import { STORAGE_KEYS } from "../utils/constants";
 import AuthContext from "./authContextValue";
 
-const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+const AuthProvider = ({ children }: { children: ReactNode }) => {
     const [user, setUser] = useState<User | null>(null);
     const [loading, setLoading] = useState(true);
 

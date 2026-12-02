@@ -13,9 +13,9 @@ import {
 } from "react-icons/fi";
 import Logo from "../components/common/Logo";
 import Button from "../components/templates/Button";
-import { RoomControls } from "../components/room/RoomControls";
-import { RoomSidePanel, type MessageFields } from "../components/room/RoomSidePanel";
-import { LeaveMeetingModal } from "../components/modals/LeaveMeetingModal";
+import RoomControls from "../components/room/RoomControls";
+import RoomSidePanel, { type MessageFields } from "../components/room/RoomSidePanel";
+import LeaveMeetingModal from "../components/modals/LeaveMeetingModal";
 import { faces } from "../utils/content";
 import { STORAGE_KEYS } from "../utils/constants";
 import { fetchMeetingByCode, updateMeetingStatus } from "../services/meetingService";
@@ -23,6 +23,16 @@ import type { ChatMessage, Meeting } from "../types/meeting";
 
 const VIDEO_NAME =
     "absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1.5 rounded-md bg-ink/70 p-1.5 text-[10px] font-bold xs:bottom-3 xs:left-3 xs:px-2.5 xs:py-1.5 xs:text-xs [&>svg]:text-xs";
+
+function readRoomPreferences(code: string): { micOn?: boolean; cameraOn?: boolean } {
+    try {
+        return JSON.parse(
+            localStorage.getItem(`${STORAGE_KEYS.HUDDLE_PREFERENCES_PREFIX}${code}`) || "{}"
+        );
+    } catch {
+        return {};
+    }
+}
 
 const Room = () => {
     const navigate = useNavigate();
@@ -32,9 +42,17 @@ const Room = () => {
     const isHost = searchParams.get("host") === "1";
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
-    const [name, setName] = useState("You");
-    const [micOn, setMicOn] = useState(true);
-    const [cameraOn, setCameraOn] = useState(false);
+    const [name] = useState<string>(
+        () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
+    );
+    const [micOn, setMicOn] = useState<boolean>(() => {
+        const prefs = readRoomPreferences(code);
+        return typeof prefs.micOn === "boolean" ? prefs.micOn : true;
+    });
+    const [cameraOn, setCameraOn] = useState<boolean>(() => {
+        const prefs = readRoomPreferences(code);
+        return typeof prefs.cameraOn === "boolean" ? prefs.cameraOn : false;
+    });
     const [sharing, setSharing] = useState(false);
     const [panel, setPanel] = useState<"chat" | "people" | "info" | null>("chat");
     const [copied, setCopied] = useState(false);
@@ -44,16 +62,6 @@ const Room = () => {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
-        setName(localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You");
-        try {
-            const prefs = JSON.parse(
-                localStorage.getItem(`${STORAGE_KEYS.HUDDLE_PREFERENCES_PREFIX}${code}`) || "{}"
-            );
-            if (typeof prefs.micOn === "boolean") setMicOn(prefs.micOn);
-            if (typeof prefs.cameraOn === "boolean") setCameraOn(prefs.cameraOn);
-        } catch {
-            /* empty */
-        }
         if (code !== "DEMO-ROOM") {
             fetchMeetingByCode(code)
                 .then((data) => setMeeting(data))

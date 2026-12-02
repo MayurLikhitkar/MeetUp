@@ -19,7 +19,7 @@ interface DashboardSidebarProps {
     onLogout?: () => void;
 }
 
-export function DashboardSidebar({
+const DashboardSidebar = ({
     isOpen,
     upcomingCount,
     displayName,
@@ -29,12 +29,11 @@ export function DashboardSidebar({
     onOpenJoin,
     onOpenSettings,
     onLogout,
-}: DashboardSidebarProps) {
+}: DashboardSidebarProps) => {
     return (
         <aside
-            className={`fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col bg-white px-4 pb-4 pt-8 shadow-xl transition-transform duration-200 md:static md:z-auto md:min-h-screen md:w-56 md:border-r md:border-cream-dark md:shadow-none xl:w-60 ${
-                isOpen ? "translate-x-0" : "-translate-x-full"
-            } md:translate-x-0`}
+            className={`fixed inset-y-0 left-0 z-30 flex w-60 shrink-0 flex-col bg-white px-4 pb-4 pt-8 shadow-xl transition-transform duration-200 md:static md:z-auto md:min-h-screen md:w-56 md:border-r md:border-cream-dark md:shadow-none xl:w-60 ${isOpen ? "translate-x-0" : "-translate-x-full"
+                } md:translate-x-0`}
         >
             <div className="flex items-center justify-between px-3.5 pb-11">
                 <Logo />

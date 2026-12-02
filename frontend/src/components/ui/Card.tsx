@@ -7,7 +7,7 @@ interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
     className?: string;
 }
 
-export const Card: React.FC<CardProps> = ({ children, className, ...props }) => {
+export const Card = ({ children, className, ...props }: CardProps) => {
     return (
         <div
             className={twMerge('bg-white rounded-xl shadow-sm border border-cream-dark', className)}
@@ -18,7 +18,7 @@ export const Card: React.FC<CardProps> = ({ children, className, ...props }) => 
     );
 };
 
-export const CardHeader: React.FC<CardProps> = ({ children, className, ...props }) => {
+export const CardHeader = ({ children, className, ...props }: CardProps) => {
     return (
         <div
             className={twMerge('px-6 py-4 border-b border-cream-dark', className)}
@@ -29,7 +29,7 @@ export const CardHeader: React.FC<CardProps> = ({ children, className, ...props 
     );
 };
 
-export const CardTitle: React.FC<CardProps> = ({ children, className, ...props }) => {
+export const CardTitle = ({ children, className, ...props }: CardProps) => {
     return (
         <div
             className={twMerge('text-lg font-semibold text-ink', className)}
@@ -40,7 +40,7 @@ export const CardTitle: React.FC<CardProps> = ({ children, className, ...props }
     );
 };
 
-export const CardContent: React.FC<CardProps> = ({ children, className, ...props }) => {
+export const CardContent = ({ children, className, ...props }: CardProps) => {
     return (
         <div
             className={twMerge('p-6', className)}
