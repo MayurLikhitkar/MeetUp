@@ -48,25 +48,32 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
 
     const login = useCallback(
         async (payload: LoginPayload) => {
-            const loggedInUser = await loginUser(payload);
-            syncUser(loggedInUser);
-            return loggedInUser;
+            const response = await loginUser(payload);
+            if (response.success && response.data) {
+                syncUser(response.data);
+            }
+            return response;
         },
         [syncUser]
     );
 
     const register = useCallback(
         async (payload: RegisterPayload) => {
-            const registeredUser = await registerUser(payload);
-            syncUser(registeredUser);
-            return registeredUser;
+            const response = await registerUser(payload);
+            if (response.success && response.data) {
+                syncUser(response.data);
+            }
+            return response;
         },
         [syncUser]
     );
 
     const logout = useCallback(async () => {
-        await logoutUser();
-        setUser(null);
+        const response = await logoutUser();
+        if (response.success) {
+            setUser(null);
+        }
+        return response;
     }, []);
 
     return (

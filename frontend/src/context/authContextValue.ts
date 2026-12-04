@@ -1,12 +1,13 @@
 import { createContext } from "react";
+import type { ApiResponse } from "../types/apiResponse";
 import type { LoginPayload, RegisterPayload, User } from "../types/auth";
 
 export interface AuthContextValue {
     user: User | null;
     loading: boolean;
-    login: (payload: LoginPayload) => Promise<User>;
-    register: (payload: RegisterPayload) => Promise<User>;
-    logout: () => Promise<void>;
+    login: (payload: LoginPayload) => Promise<ApiResponse<User>>;
+    register: (payload: RegisterPayload) => Promise<ApiResponse<User>>;
+    logout: () => Promise<ApiResponse<null>>;
     refreshProfile: () => Promise<User | null>;
 }
 

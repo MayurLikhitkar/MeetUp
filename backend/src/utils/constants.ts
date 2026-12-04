@@ -1,3 +1,5 @@
+import type { IMeeting } from "../models/meeting.model.js";
+
 export enum HttpStatus {
     OK = 200,
     CREATED = 201,
@@ -19,3 +21,19 @@ export enum HttpStatus {
     BAD_GATEWAY = 502,
     SERVICE_UNAVAILABLE = 503,
 }
+
+export const DEFAULT_MEETING_DATA = {
+    title: "Quick Catch-Up Call",
+    description: 'Grab your coffee and hop in—no agenda set for this one.',
+    status: "ongoing",
+    isInstant: true,
+    scheduledStartTime: null,
+    startedAt: null,
+    endedAt: null,
+    settings: {
+        allowChat: true,
+        allowScreenShare: false,
+        muteOnEntry: true,
+        waitingRoom: false
+    }
+} as IMeeting;

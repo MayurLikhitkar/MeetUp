@@ -20,6 +20,7 @@ import { faces } from "../utils/content";
 import { STORAGE_KEYS } from "../utils/constants";
 import { fetchMeetingByCode, updateMeetingStatus } from "../services/meetingService";
 import type { ChatMessage, Meeting } from "../types/meeting";
+import toast from "react-hot-toast";
 
 const VIDEO_NAME =
     "absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1.5 rounded-md bg-ink/70 p-1.5 text-[10px] font-bold xs:bottom-3 xs:left-3 xs:px-2.5 xs:py-1.5 xs:text-xs [&>svg]:text-xs";
@@ -64,7 +65,11 @@ const Room = () => {
     useEffect(() => {
         if (code !== "DEMO-ROOM") {
             fetchMeetingByCode(code)
-                .then((data) => setMeeting(data))
+                .then((res) => {
+                    if (res?.success && res.data) {
+                        setMeeting(res.data);
+                    }
+                })
                 .catch(() => { });
         }
     }, [code]);
@@ -111,14 +116,25 @@ const Room = () => {
 
     const handleLeave = async (endForAll: boolean) => {
         setBusy(true);
-        if (endForAll && !isDemo) {
-            try {
-                await updateMeetingStatus(code, "ended");
-            } catch {
-                /* empty */
+        try {
+            if (endForAll && !isDemo) {
+                const res = await updateMeetingStatus(code, "ended");
+                if (res.success) {
+                    toast.success(res.message || "Meeting ended");
+                    navigate("/dashboard");
+                } else {
+                    setBusy(false);
+                    toast.error(res.message || "Could not end meeting");
+                }
+                return;
             }
+            navigate("/dashboard");
+        } catch (error) {
+            setBusy(false);
+            toast.error(
+                error instanceof Error ? error.message : "Could not leave meeting"
+            );
         }
-        navigate("/dashboard");
     };
 
     return (

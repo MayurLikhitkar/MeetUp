@@ -18,7 +18,7 @@ import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/J
 import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
 import { SMALL_KICKER } from "../utils/ui";
-import { DEMO_MEETING, DEFAULT_MEETING_PREFERENCES, STORAGE_KEYS } from "../utils/constants";
+import { DEMO_MEETING, DEFAULT_MEETING_SETUP, STORAGE_KEYS } from "../utils/constants";
 import { createMeetingRequest, fetchMeetings } from "../services/meetingService";
 import type { Meeting, MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
@@ -52,21 +52,29 @@ const Dashboard = () => {
         displayNameOverride ??
         user?.name ??
         (localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You");
-    const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_PREFERENCES);
+    const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_SETUP);
 
     useEffect(() => {
         fetchMeetings()
-            .then((data) => setMeetings(data))
-            .catch(() => { })
+            .then((res) => {
+                if (res.success && Array.isArray(res.data)) {
+                    setMeetings(res.data);
+                }
+            })
+            .catch((error) => {
+                toast.error(
+                    error instanceof Error ? error.message : "Failed to load meetings"
+                );
+            })
             .finally(() => setLoading(false));
     }, []);
 
     async function handleCreateMeeting(values?: ScheduleFormFields) {
         setBusy(true);
         try {
-            const data = await createMeetingRequest({
-                title: values?.title || "Quick catch-up",
-                description: values?.description || "",
+            const res = await createMeetingRequest({
+                title: values?.title,
+                description: values?.description,
                 isInstant: !values,
                 scheduledStartTime: values
                     ? new Date(`${format(values.date, "yyyy-MM-dd")}T${values.time}`).toISOString()
@@ -74,13 +82,18 @@ const Dashboard = () => {
                 settings: preferences,
             });
 
-            setMeetings((current) => [data, ...current]);
-            setModal(null);
+            if (res.success && res.data) {
+                const createdMeeting = res.data;
+                setMeetings((current) => [createdMeeting, ...current]);
+                setModal(null);
 
-            if (values) {
-                toast.success("Meeting scheduled successfully");
+                if (values) {
+                    toast.success(res.message || "Meeting scheduled successfully");
+                } else {
+                    await navigate(`/lobby?code=${createdMeeting.meetingCode}&host=1`);
+                }
             } else {
-                await navigate(`/lobby?code=${data.meetingCode}&host=1`);
+                toast.error(res.message || "Could not create meeting");
             }
         } catch (error) {
             toast.error(

@@ -22,11 +22,11 @@ export const DEMO_MEETING: Meeting = {
     },
 };
 
-export const DEFAULT_MEETING_PREFERENCES = {
+export const DEFAULT_MEETING_SETUP = {
     waitingRoom: false,
-    allowScreenShare: true,
+    allowScreenShare: false,
     allowChat: true,
-    muteOnEntry: false,
+    muteOnEntry: true,
 };
 
 export const STORAGE_KEYS = {

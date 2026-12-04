@@ -1,4 +1,4 @@
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { FiArrowRight, FiCalendar } from "react-icons/fi";
@@ -8,7 +8,6 @@ import Input from "../templates/Input";
 import Label from "../templates/Label";
 import TextArea from "../templates/TextArea";
 import { FORM_ERROR } from "../../utils/ui";
-import DatePicker from "../templates/DatePicker";
 
 const scheduleSchema = z
     .object({
@@ -45,7 +44,6 @@ const ScheduleMeetingModal = ({
     onSubmit,
 }: ScheduleMeetingModalProps) => {
     const {
-        control,
         register,
         handleSubmit,
         formState: { errors },
@@ -85,18 +83,11 @@ const ScheduleMeetingModal = ({
                 <div className="grid grid-cols-2 gap-3">
                     <div>
                         <Label label="Date" htmlFor="meeting-date" />
-                        <Controller
-                            name="date"
-                            control={control}
-                            render={({ field, fieldState }) => (
-                                <DatePicker
-                                    id="meeting-date"
-                                    value={field.value}
-                                    onChange={field.onChange}
-                                    disabledDays={{ before: new Date() }}
-                                    hasError={Boolean(fieldState.error)}
-                                />
-                            )}
+                        <Input
+                            id="meeting-date"
+                            type="date"
+                            min={new Date().toISOString().split("T")[0]}
+                            {...register("date")}
                         />
                         <span className={FORM_ERROR}>{errors.date?.message}</span>
                     </div>

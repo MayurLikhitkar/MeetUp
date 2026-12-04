@@ -3,7 +3,7 @@ import { type Request, type Response } from 'express';
 import mongoose from 'mongoose';
 import Meeting from '../models/meeting.model.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { HttpStatus } from '../utils/constants.js';
+import { DEFAULT_MEETING_DATA, HttpStatus } from '../utils/constants.js';
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
 import type {
     CreateMeetingData,
@@ -42,8 +42,8 @@ export const createMeeting = asyncHandler(
         const hostObjectId = new mongoose.Types.ObjectId(userId);
 
         const meeting = await Meeting.create({
-            title,
-            description: description ?? '',
+            title: title,
+            description: description,
             meetingCode,
             hostId: hostObjectId,
             isInstant,

@@ -37,9 +37,15 @@ const Signup = () => {
     const onSubmit = async (values: SignupFields) => {
         setServerError("");
         try {
-            await registerAccount(values);
-            toast.success("Account created successfully");
-            await navigate("/dashboard");
+            const res = await registerAccount(values);
+            if (res.success) {
+                toast.success(res.message || "Account created successfully");
+                await navigate("/dashboard");
+            } else {
+                const message = res.message || "Could not create account";
+                setServerError(message);
+                toast.error(message);
+            }
         } catch (err) {
             const message = err instanceof Error ? err.message : "Could not create account";
             setServerError(message);

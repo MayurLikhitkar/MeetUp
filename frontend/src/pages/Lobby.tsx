@@ -69,7 +69,11 @@ const Lobby = () => {
         }
 
         fetchMeetingByCode(code)
-            .then((data) => setMeeting(data))
+            .then((res) => {
+                if (res?.success && res.data) {
+                    setMeeting(res.data);
+                }
+            })
             .catch(() => { })
             .finally(() => setLoading(false));
     }, [code, setValue]);

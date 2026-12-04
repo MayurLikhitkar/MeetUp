@@ -45,13 +45,13 @@ const meetingSchema = new Schema<IMeeting>(
     {
         title: {
             type: String,
-            required: true,
+            default: "Quick Catch-Up Call",
             trim: true,
         },
         description: {
             type: String,
             trim: true,
-            default: '',
+            default: 'Grab your coffee and hop in—no agenda set for this one.',
         },
         meetingCode: {
             type: String,
@@ -94,9 +94,9 @@ const meetingSchema = new Schema<IMeeting>(
         },
         settings: {
             waitingRoom: { type: Boolean, default: false },
-            allowScreenShare: { type: Boolean, default: true },
+            allowScreenShare: { type: Boolean, default: false },
             allowChat: { type: Boolean, default: true },
-            muteOnEntry: { type: Boolean, default: false },
+            muteOnEntry: { type: Boolean, default: true },
         },
     },
     {

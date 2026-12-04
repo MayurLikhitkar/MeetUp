@@ -17,26 +17,42 @@ export const createMeetingSchema = z
             .trim()
             .min(3, 'Title must be at least 3 characters')
             .max(100, 'Title cannot exceed 100 characters')
-            .default('Instant Meeting'),
+            .optional(),
         description: z
             .string()
             .trim()
             .max(500, 'Description cannot exceed 500 characters')
             .optional(),
-        isInstant: z.boolean().default(true),
+        isInstant: z.boolean().default(false),
         scheduledStartTime: z.iso
             .datetime({ error: 'scheduledStartTime must be a valid ISO datetime string' })
             .nullable()
             .optional(),
         settings: meetingSettingsSchema,
     })
-    .refine(
-        (data) => data.isInstant || Boolean(data.scheduledStartTime),
-        {
-            message: 'scheduledStartTime is required when scheduling a non-instant meeting',
-            path: ['scheduledStartTime'],
+    .superRefine((data, ctx) => {
+        if (data.isInstant) {
+            // Instant meeting: title/description/scheduledStartTime are all optional.
+            return;
         }
-    );
+
+        // Scheduled (non-instant) meeting: these become required.
+        if (!data.scheduledStartTime) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'scheduledStartTime is required when scheduling a non-instant meeting',
+                path: ['scheduledStartTime'],
+            });
+        }
+
+        if (!data.title || data.title.trim().length === 0) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'title is required when scheduling a non-instant meeting',
+                path: ['title'],
+            });
+        }
+    });
 
 export const meetingCodeParamSchema = z.object({
     meetingCode: z

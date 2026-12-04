@@ -35,9 +35,15 @@ const Login = () => {
     const onSubmit = async (values: LoginFields) => {
         setServerError("");
         try {
-            await login(values);
-            toast.success("Logged in successfully");
-            await navigate("/dashboard");
+            const res = await login(values);
+            if (res.success) {
+                toast.success(res.message || "Logged in successfully");
+                await navigate("/dashboard");
+            } else {
+                const message = res.message || "Could not log in";
+                setServerError(message);
+                toast.error(message);
+            }
         } catch (err) {
             const message = err instanceof Error ? err.message : "Could not log in";
             setServerError(message);
