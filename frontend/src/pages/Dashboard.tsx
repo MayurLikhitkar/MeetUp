@@ -47,7 +47,7 @@ const Dashboard = () => {
     const [search, setSearch] = useState("");
     const [busy, setBusy] = useState(false);
     const [sidebarOpen, setSidebarOpen] = useState(false);
-    const [displayNameOverride, setDisplayName] = useState<string | null>(null);
+    const [displayNameOverride, setDisplayNameOverride] = useState<string | null>(null);
     const displayName =
         displayNameOverride ??
         user?.name ??
@@ -122,7 +122,7 @@ const Dashboard = () => {
     const handleSavePreferences = (name: string, updatedPrefs: MeetingSettings) => {
         const cleanName = name.trim() || "You";
         localStorage.setItem(STORAGE_KEYS.HUDDLE_NAME, cleanName);
-        setDisplayName(cleanName);
+        setDisplayNameOverride(cleanName);
         setPreferences(updatedPrefs);
         setModal(null);
         toast.success("Preferences saved");
@@ -153,7 +153,6 @@ const Dashboard = () => {
         <div className="flex min-h-screen bg-cream-light text-ink">
             <DashboardSidebar
                 isOpen={sidebarOpen}
-                activeTab={tab}
                 upcomingCount={upcomingCount}
                 displayName={displayName}
                 onClose={() => setSidebarOpen(false)}

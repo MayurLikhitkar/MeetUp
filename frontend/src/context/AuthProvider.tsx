@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
     fetchCurrentUser,
     loginUser,
@@ -76,10 +76,13 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
         return response;
     }, []);
 
+    const value = useMemo(
+        () => ({ user, loading, login, register, logout, refreshProfile }),
+        [user, loading, login, register, logout, refreshProfile]
+    );
+
     return (
-        <AuthContext.Provider
-            value={{ user, loading, login, register, logout, refreshProfile }}
-        >
+        <AuthContext.Provider value={value}>
             {children}
         </AuthContext.Provider>
     );

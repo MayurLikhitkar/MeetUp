@@ -76,6 +76,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {SETTING_ITEMS.map((item) => (
                     <label
                         key={item.key}
+                        htmlFor={`setting-${item.key}`}
                         className="relative flex cursor-pointer items-center justify-between border-b border-cream-dark py-3"
                     >
                         <span>
@@ -88,6 +89,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         </span>
                         <span className="relative">
                             <Input
+                                id={`setting-${item.key}`}
                                 type="checkbox"
                                 checked={preferences[item.key]}
                                 onChange={(e) =>

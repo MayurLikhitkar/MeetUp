@@ -8,7 +8,6 @@ const SIDEBAR_LINK =
 
 interface DashboardSidebarProps {
     isOpen: boolean;
-    activeTab: "all" | "upcoming" | "past";
     upcomingCount: number;
     displayName: string;
     userEmail?: string;

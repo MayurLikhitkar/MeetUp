@@ -25,6 +25,7 @@ const LeaveMeetingModal = ({
             <div className="flex gap-2.5">
                 <Button
                     type="button"
+                    size="md"
                     variant="white"
                     onClick={onClose}
                     className="flex-1 border border-cream-dark px-2.5"
@@ -33,6 +34,7 @@ const LeaveMeetingModal = ({
                 </Button>
                 <Button
                     type="button"
+                    size="md"
                     variant="purple"
                     onClick={() => onLeave(false)}
                     disabled={isSubmitting}
@@ -45,10 +47,9 @@ const LeaveMeetingModal = ({
                 <Button
                     type="button"
                     variant="text"
-                    size="sm"
                     onClick={() => onLeave(true)}
                     disabled={isSubmitting}
-                    className="mx-auto mt-4 block p-0 text-xs font-extrabold text-error hover:text-error-dark"
+                    className="mx-auto mt-6 block p-0 text-xs font-extrabold text-error hover:text-error-dark"
                 >
                     End meeting for everyone
                 </Button>

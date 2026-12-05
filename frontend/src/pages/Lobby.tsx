@@ -21,7 +21,8 @@ import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
 import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 import { STORAGE_KEYS } from "../utils/constants";
-import { fetchMeetingByCode } from "../services/meetingService";
+import { fetchMeetingByCode, joinMeetingRequest } from "../services/meetingService";
+import toast from "react-hot-toast";
 
 const nameSchema = z.object({
     name: z
@@ -43,6 +44,7 @@ const Lobby = () => {
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
     const [loading, setLoading] = useState(true);
+    const [joining, setJoining] = useState(false);
     const [micOn, setMicOn] = useState(true);
     const [cameraOn, setCameraOn] = useState(false);
     const [copied, setCopied] = useState(false);
@@ -82,15 +84,31 @@ const Lobby = () => {
         meeting?.title ||
         (code === "DEMO-ROOM" ? "Team catch-up" : "Your meeting space");
 
-    const enter = ({ name }: NameFields) => {
+    const enter = async ({ name }: NameFields) => {
         localStorage.setItem(STORAGE_KEYS.HUDDLE_NAME, name.trim());
         localStorage.setItem(
             `${STORAGE_KEYS.HUDDLE_PREFERENCES_PREFIX}${code}`,
             JSON.stringify({ micOn, cameraOn })
         );
-        navigate(
-            `/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`
-        );
+
+        if (code === "DEMO-ROOM") {
+            void navigate(`/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`);
+            return;
+        }
+
+        setJoining(true);
+        try {
+            const res = await joinMeetingRequest(code);
+            if (res.success) {
+                void navigate(`/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`);
+            } else {
+                toast.error(res.message || "Could not join meeting");
+            }
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not join meeting");
+        } finally {
+            setJoining(false);
+        }
     };
 
     const copy = async () => {
@@ -159,6 +177,7 @@ const Lobby = () => {
                                 type="button"
                                 variant="white"
                                 onClick={() => setMicOn(!micOn)}
+                                disabled={joining}
                                 aria-label={
                                     micOn ? "Turn microphone off" : "Turn microphone on"
                                 }
@@ -247,15 +266,17 @@ const Lobby = () => {
                                 id="lobby-name"
                                 placeholder="Enter your name"
                                 autoComplete="name"
+                                disabled={joining}
                                 {...register("name")}
                             />
                             <span className={FORM_ERROR}>{errors.name?.message}</span>
                             <Button
                                 type="submit"
                                 variant="purple"
+                                disabled={joining}
                                 className="mt-3 flex min-h-12 w-full"
                             >
-                                Join meeting <FiArrowRight />
+                                {joining ? "Joining..." : "Join meeting"} <FiArrowRight />
                             </Button>
                         </form>
 

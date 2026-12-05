@@ -18,7 +18,7 @@ import RoomSidePanel, { type MessageFields } from "../components/room/RoomSidePa
 import LeaveMeetingModal from "../components/modals/LeaveMeetingModal";
 import { faces } from "../utils/content";
 import { STORAGE_KEYS } from "../utils/constants";
-import { fetchMeetingByCode, updateMeetingStatus } from "../services/meetingService";
+import { endMeetingRequest, fetchMeetingByCode, leaveMeetingRequest } from "../services/meetingService";
 import type { ChatMessage, Meeting } from "../types/meeting";
 import toast from "react-hot-toast";
 
@@ -63,15 +63,15 @@ const Room = () => {
     const [busy, setBusy] = useState(false);
 
     useEffect(() => {
-        if (code !== "DEMO-ROOM") {
-            fetchMeetingByCode(code)
-                .then((res) => {
-                    if (res?.success && res.data) {
-                        setMeeting(res.data);
-                    }
-                })
-                .catch(() => { });
-        }
+        if (code === "DEMO-ROOM") return;
+        fetchMeetingByCode(code)
+            .then((res) => {
+                if (res.success && res.data) setMeeting(res.data);
+                else toast.error(res.message || "Could not load meeting");
+            })
+            .catch((error) => {
+                toast.error(error instanceof Error ? error.message : "Could not load meeting");
+            });
     }, [code]);
 
     useEffect(() => {
@@ -117,23 +117,32 @@ const Room = () => {
     const handleLeave = async (endForAll: boolean) => {
         setBusy(true);
         try {
-            if (endForAll && !isDemo) {
-                const res = await updateMeetingStatus(code, "ended");
+            if (isDemo) {
+                await navigate("/dashboard");
+                return;
+            }
+
+            if (endForAll) {
+                const res = await endMeetingRequest(code);
                 if (res.success) {
                     toast.success(res.message || "Meeting ended");
-                    navigate("/dashboard");
+                    await navigate("/dashboard");
                 } else {
-                    setBusy(false);
                     toast.error(res.message || "Could not end meeting");
                 }
                 return;
             }
-            navigate("/dashboard");
+
+            const res = await leaveMeetingRequest(code);
+            if (res.success) {
+                await navigate("/dashboard");
+            } else {
+                toast.error(res.message || "Could not leave meeting");
+            }
         } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Could not leave meeting");
+        } finally {
             setBusy(false);
-            toast.error(
-                error instanceof Error ? error.message : "Could not leave meeting"
-            );
         }
     };
 

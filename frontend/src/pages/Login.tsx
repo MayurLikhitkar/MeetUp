@@ -13,7 +13,7 @@ import useAuth from "../context/useAuth";
 import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 
 const loginSchema = z.object({
-    email: z.string().trim().email("Enter a valid email address").toLowerCase(),
+    email: z.email("Enter a valid email address").trim().toLowerCase(),
     password: z.string().min(1, "Password is required"),
 });
 

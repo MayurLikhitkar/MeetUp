@@ -7,15 +7,11 @@ export async function fetchMeetings(): Promise<ApiResponse<Meeting[]>> {
     return data;
 }
 
-export async function fetchMeetingByCode(code: string): Promise<ApiResponse<Meeting> | null> {
-    try {
-        const { data } = await api.get<ApiResponse<Meeting>>(
-            `/meetings/${encodeURIComponent(code)}`
-        );
-        return data;
-    } catch {
-        return null;
-    }
+export async function fetchMeetingByCode(code: string): Promise<ApiResponse<Meeting>> {
+    const { data } = await api.get<ApiResponse<Meeting>>(
+        `/meetings/${encodeURIComponent(code)}`
+    );
+    return data;
 }
 
 export async function createMeetingRequest(
@@ -50,13 +46,9 @@ export async function updateMeetingSettingsRequest(
     return data;
 }
 
-export async function updateMeetingStatus(
-    code: string,
-    status: string
-): Promise<ApiResponse<null>> {
-    const { data } = await api.patch<ApiResponse<null>>(
-        `/meetings/${encodeURIComponent(code)}`,
-        { status }
+export async function endMeetingRequest(code: string): Promise<ApiResponse<Meeting>> {
+    const { data } = await api.post<ApiResponse<Meeting>>(
+        `/meetings/${encodeURIComponent(code)}/end`
     );
     return data;
 }

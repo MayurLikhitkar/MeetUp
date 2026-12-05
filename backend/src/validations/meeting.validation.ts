@@ -23,7 +23,7 @@ export const createMeetingSchema = z
             .trim()
             .max(500, 'Description cannot exceed 500 characters')
             .optional(),
-        isInstant: z.boolean().default(false),
+        isInstant: z.boolean().default(true),
         scheduledStartTime: z.iso
             .datetime({ error: 'scheduledStartTime must be a valid ISO datetime string' })
             .nullable()

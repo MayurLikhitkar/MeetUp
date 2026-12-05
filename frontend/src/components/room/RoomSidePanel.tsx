@@ -36,6 +36,113 @@ interface RoomSidePanelProps {
     onSendMessage: (fields: MessageFields) => void;
 }
 
+const PANEL_TITLES: Record<RoomSidePanelProps["panel"], string> = {
+    chat: "In-call messages",
+    people: "People",
+    info: "Meeting details",
+};
+
+const PeoplePanel = ({
+    name,
+    isHost,
+    isDemo,
+    micOn,
+    copied,
+    onCopy,
+}: Pick<RoomSidePanelProps, "name" | "isHost" | "isDemo" | "micOn" | "copied" | "onCopy">) => (
+    <div className="overflow-y-auto px-4 py-6">
+        <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
+            IN THIS MEETING ({isDemo ? 4 : 1})
+        </span>
+        <div className="mt-5 flex items-center gap-2.5">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
+                {name.charAt(0).toUpperCase()}
+            </span>
+            <span className="flex-1">
+                <strong className="block text-xs text-ink">{name} (You)</strong>
+                <small className="mt-0.5 block text-[10px] text-grey-light">
+                    {isHost ? "Host" : "Participant"}
+                </small>
+            </span>
+            {micOn ? (
+                <FiMic className="text-xs text-grey-light" />
+            ) : (
+                <FiMicOff className="text-xs text-grey-light" />
+            )}
+        </div>
+
+        {isDemo &&
+            (
+                [
+                    ["Ava Chen", faces.ava],
+                    ["James Wilson", faces.james],
+                    ["Maya Patel", faces.maya],
+                ] as const
+            ).map(([person, image]) => (
+                <div key={person} className="mt-5 flex items-center gap-2.5">
+                    <img
+                        src={image}
+                        alt=""
+                        className="size-7 rounded-full object-cover"
+                    />
+                    <span className="flex-1">
+                        <strong className="block text-xs text-ink">{person}</strong>
+                        <small className="mt-0.5 block text-[10px] text-grey-light">
+                            Participant
+                        </small>
+                    </span>
+                    <FiMic className="text-xs text-grey-light" />
+                </div>
+            ))}
+
+        <Button
+            type="button"
+            variant="lilac"
+            size="sm"
+            onClick={onCopy}
+            className="mt-7 w-full py-2.5 text-xs font-extrabold"
+        >
+            <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
+        </Button>
+    </div>
+);
+
+const DetailsPanel = ({
+    title,
+    meeting,
+    code,
+    copied,
+    onCopy,
+}: Pick<RoomSidePanelProps, "title" | "meeting" | "code" | "copied" | "onCopy">) => (
+    <div className="px-5 py-7">
+        <span className="text-5xl text-purple-light">✳</span>
+        <h3 className="mb-1 mt-1.5 font-display text-lg font-extrabold text-ink">
+            {title}
+        </h3>
+        <p className="text-xs leading-relaxed text-grey">
+            {meeting?.description || "A place for conversations that matter."}
+        </p>
+        <div className="mt-7 rounded-lg bg-cream-light p-3">
+            <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
+                MEETING CODE
+            </small>
+            <strong className="mt-1 block text-xs text-ink">{code}</strong>
+        </div>
+        <Button
+            type="button"
+            variant="lilac"
+            size="sm"
+            onClick={onCopy}
+            className="mt-3 w-full py-2.5 text-xs font-extrabold"
+        >
+            <FiCopy /> {copied ? "Copied" : "Copy invite link"}
+        </Button>
+        <span className="mt-7 flex items-center gap-1.5 text-[11px] text-grey-light">
+            <FiShield /> Your meeting, your space.
+        </span>
+    </div>
+);
+
 const RoomSidePanel = ({
     panel,
     name,
@@ -71,11 +178,7 @@ const RoomSidePanel = ({
                         YOUR SPACE
                     </span>
                     <h2 className="mt-1 font-display text-base font-extrabold tracking-tight text-ink">
-                        {panel === "chat"
-                            ? "In-call messages"
-                            : panel === "people"
-                                ? "People"
-                                : "Meeting details"}
+                        {PANEL_TITLES[panel]}
                     </h2>
                 </div>
                 <Button
@@ -178,96 +281,22 @@ const RoomSidePanel = ({
                     </form>
                 </>
             ) : panel === "people" ? (
-                <div className="overflow-y-auto px-4 py-6">
-                    <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
-                        IN THIS MEETING ({isDemo ? 4 : 1})
-                    </span>
-                    <div className="mt-5 flex items-center gap-2.5">
-                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
-                            {name.charAt(0).toUpperCase()}
-                        </span>
-                        <span className="flex-1">
-                            <strong className="block text-xs text-ink">
-                                {name} (You)
-                            </strong>
-                            <small className="mt-0.5 block text-[10px] text-grey-light">
-                                {isHost ? "Host" : "Participant"}
-                            </small>
-                        </span>
-                        {micOn ? (
-                            <FiMic className="text-xs text-grey-light" />
-                        ) : (
-                            <FiMicOff className="text-xs text-grey-light" />
-                        )}
-                    </div>
-
-                    {isDemo &&
-                        (
-                            [
-                                ["Ava Chen", faces.ava],
-                                ["James Wilson", faces.james],
-                                ["Maya Patel", faces.maya],
-                            ] as const
-                        ).map(([person, image]) => (
-                            <div key={person} className="mt-5 flex items-center gap-2.5">
-                                <img
-                                    src={image}
-                                    alt=""
-                                    className="size-7 rounded-full object-cover"
-                                />
-                                <span className="flex-1">
-                                    <strong className="block text-xs text-ink">
-                                        {person}
-                                    </strong>
-                                    <small className="mt-0.5 block text-[10px] text-grey-light">
-                                        Participant
-                                    </small>
-                                </span>
-                                <FiMic className="text-xs text-grey-light" />
-                            </div>
-                        ))}
-
-                    <Button
-                        type="button"
-                        variant="lilac"
-                        size="sm"
-                        onClick={onCopy}
-                        className="mt-7 w-full py-2.5 text-xs font-extrabold"
-                    >
-                        <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
-                    </Button>
-                </div>
+                <PeoplePanel
+                    name={name}
+                    isHost={isHost}
+                    isDemo={isDemo}
+                    micOn={micOn}
+                    copied={copied}
+                    onCopy={onCopy}
+                />
             ) : (
-                <div className="px-5 py-7">
-                    <span className="text-5xl text-purple-light">✳</span>
-                    <h3 className="mb-1 mt-1.5 font-display text-lg font-extrabold text-ink">
-                        {title}
-                    </h3>
-                    <p className="text-xs leading-relaxed text-grey">
-                        {meeting?.description ||
-                            "A place for conversations that matter."}
-                    </p>
-                    <div className="mt-7 rounded-lg bg-cream-light p-3">
-                        <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
-                            MEETING CODE
-                        </small>
-                        <strong className="mt-1 block text-xs text-ink">
-                            {code}
-                        </strong>
-                    </div>
-                    <Button
-                        type="button"
-                        variant="lilac"
-                        size="sm"
-                        onClick={onCopy}
-                        className="mt-3 w-full py-2.5 text-xs font-extrabold"
-                    >
-                        <FiCopy /> {copied ? "Copied" : "Copy invite link"}
-                    </Button>
-                    <span className="mt-7 flex items-center gap-1.5 text-[11px] text-grey-light">
-                        <FiShield /> Your meeting, your space.
-                    </span>
-                </div>
+                <DetailsPanel
+                    title={title}
+                    meeting={meeting}
+                    code={code}
+                    copied={copied}
+                    onCopy={onCopy}
+                />
             )}
         </aside>
     );

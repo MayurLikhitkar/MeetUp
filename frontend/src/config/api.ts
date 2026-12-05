@@ -6,6 +6,7 @@ import axios, {
 } from "axios";
 import type { AuthApiResponse } from "../types/auth";
 import { API_URL } from "./envConfig";
+import type { ApiErrorResponse } from "../types/apiResponse";
 
 interface RetryableRequestConfig extends InternalAxiosRequestConfig {
     _retry?: boolean;
@@ -64,7 +65,7 @@ api.interceptors.response.use(
     (response: AxiosResponse): AxiosResponse => {
         return response;
     },
-    async (error: AxiosError<AuthApiResponse<unknown> & { error?: string }>): Promise<unknown> => {
+    async (error: AxiosError<ApiErrorResponse>): Promise<unknown> => {
         const originalRequest = error.config as RetryableRequestConfig | undefined;
         const status = error.response?.status;
         const requestUrl = originalRequest?.url ?? "";
@@ -85,8 +86,8 @@ api.interceptors.response.use(
 
         const data = error.response?.data;
         const message =
-            (typeof data?.error === "string" && data.error) ||
             data?.message ||
+            (typeof data?.error === "string" && data.error) ||
             error.message ||
             "Something went wrong";
 

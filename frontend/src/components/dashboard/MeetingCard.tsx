@@ -9,17 +9,24 @@ interface MeetingCardProps {
     onJoin: (code: string) => void;
 }
 
+const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
+    cancelled: { label: "Cancelled", className: "bg-error-light/20 text-error-dark" },
+    ended: { label: "Ended", className: "bg-cream-light text-grey" },
+    scheduled: { label: "Scheduled", className: "bg-lilac text-purple" },
+    ongoing: { label: "Live now", className: "bg-success-light/30 text-success-dark" },
+};
+
 const MeetingCard = ({ meeting, index, onCopy, onJoin }: MeetingCardProps) => {
     const meetingDate = new Date(meeting.scheduledStartTime || meeting.createdAt);
     const day = meetingDate.toLocaleDateString("en-US", { day: "2-digit" });
     const month = meetingDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
 
-    const isOngoing = meeting.status === "ongoing";
-    const isScheduled = meeting.status === "scheduled";
-    const isEnded = meeting.status === "ended";
-    const isCancelled = meeting.status === "cancelled";
-    const isInactive = isEnded || isCancelled;
+    const isInactive = meeting.status === "ended" || meeting.status === "cancelled";
     const participantCount = meeting.participants?.length || 1;
+    const statusBadge =
+        meeting.id === "demo"
+            ? { label: "Demo room", className: "bg-success-light/30 text-success-dark" }
+            : STATUS_BADGE_MAP[meeting.status] ?? STATUS_BADGE_MAP.ongoing;
 
     return (
         <div className="flex min-h-28 flex-wrap items-start gap-2.5 rounded-xl border border-cream-dark bg-white p-3 xs:items-center md:gap-4 md:px-4 md:py-3.5">
@@ -37,25 +44,10 @@ const MeetingCard = ({ meeting, index, onCopy, onJoin }: MeetingCardProps) => {
                         {meeting.title}
                     </h3>
                     <span
-                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold ${isCancelled
-                                ? "bg-error-light/20 text-error-dark"
-                                : isEnded
-                                    ? "bg-cream-light text-grey"
-                                    : isScheduled
-                                        ? "bg-lilac text-purple"
-                                        : "bg-success-light/30 text-success-dark"
-                            }`}
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold ${statusBadge.className}`}
                     >
                         <span className="size-1.5 rounded-full bg-current" />
-                        {meeting.id === "demo"
-                            ? "Demo room"
-                            : isOngoing
-                                ? "Live now"
-                                : isScheduled
-                                    ? "Scheduled"
-                                    : isCancelled
-                                        ? "Cancelled"
-                                        : "Ended"}
+                        {statusBadge.label}
                     </span>
                 </div>
                 <p className="mb-1.5 mt-2 flex items-center gap-1.5 whitespace-nowrap text-[11px] text-grey-light [&_svg]:text-xs">
