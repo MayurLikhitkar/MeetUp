@@ -5,6 +5,7 @@ import type { Meeting } from "../../types/meeting";
 interface MeetingCardProps {
     meeting: Meeting;
     index: number;
+    isDemo?: boolean;
     onCopy: (code: string) => void;
     onJoin: (code: string) => void;
 }
@@ -16,15 +17,15 @@ const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
     ongoing: { label: "Live now", className: "bg-success-light/30 text-success-dark" },
 };
 
-const MeetingCard = ({ meeting, index, onCopy, onJoin }: MeetingCardProps) => {
+const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProps) => {
     const meetingDate = new Date(meeting.scheduledStartTime || meeting.createdAt);
     const day = meetingDate.toLocaleDateString("en-US", { day: "2-digit" });
     const month = meetingDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
 
     const isInactive = meeting.status === "ended" || meeting.status === "cancelled";
     const participantCount = meeting.participants?.length || 1;
-    const statusBadge =
-        meeting.id === "demo"
+    const statusBadge = 
+        isDemo || meeting.id === "demo"
             ? { label: "Demo room", className: "bg-success-light/30 text-success-dark" }
             : STATUS_BADGE_MAP[meeting.status] ?? STATUS_BADGE_MAP.ongoing;
 

@@ -37,11 +37,11 @@ export async function leaveMeetingRequest(code: string): Promise<ApiResponse<nul
 
 export async function updateMeetingSettingsRequest(
     code: string,
-    settings: Partial<MeetingSettings>
+    payload: { title?: string; description?: string; settings?: Partial<MeetingSettings> }
 ): Promise<ApiResponse<Meeting>> {
     const { data } = await api.patch<ApiResponse<Meeting>>(
         `/meetings/${encodeURIComponent(code)}/settings`,
-        settings
+        payload
     );
     return data;
 }

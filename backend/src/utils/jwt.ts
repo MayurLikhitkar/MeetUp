@@ -1,56 +1,8 @@
-// import jwt, { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
-// import { JWT_REFRESH_SECRET, JWT_SECRET } from '../config/envConfig.js';
-// import { TokenPayload } from '../types/authTypes.js';
-// import logger from './logger.js';
-
-// export const generateTokens = (payload: TokenPayload) => {
-//     try {
-//         const accessToken = jwt.sign(
-//             payload,
-//             JWT_SECRET,
-//             // { expiresIn: JWT_EXPIRE || '7d' }
-//             { expiresIn: '24h' }
-//         );
-
-//         const refreshToken = jwt.sign(
-//             payload,
-//             JWT_REFRESH_SECRET,
-//             { expiresIn: '2d' }
-//             // { expiresIn: JWT_REFRESH_EXPIRE || '30d' }
-//         );
-
-//         return { accessToken, refreshToken };
-//     } catch (error) {
-//         logger.error('JWT Error: Error generating tokens', { error });
-//         return null;
-//     }
-// };
-
-// export const verifyToken = (token: string, isRefreshToken = false) => {
-//     try {
-//         const secret = isRefreshToken
-//             ? JWT_REFRESH_SECRET
-//             : JWT_SECRET;
-
-//         return jwt.verify(token, secret) as TokenPayload;
-//     } catch (error) {
-//         if (error instanceof TokenExpiredError) {
-//             logger.warn('JWT Error: Token expired');
-//         } else if (error instanceof JsonWebTokenError) {
-//             logger.warn('JWT Error: Invalid token signature/format');
-//         } else {
-//             logger.error('JWT Error', { error });
-//         }
-//         return null;
-//     }
-// };
-
-
-
 import jwt, { type SignOptions } from 'jsonwebtoken';
 import { type Response } from 'express';
 import { env } from '../config/env.config.js';
 import type { UserRole } from '../types/user.types.js';
+import ms, { type StringValue } from 'ms';
 
 export interface Payload {
     userId: string;
@@ -93,12 +45,12 @@ const baseCookieOptions = {
 export const setAuthCookies = (res: Response, accessToken: string, refreshToken: string) => {
     res.cookie(ACCESS_COOKIE_NAME, accessToken, {
         ...baseCookieOptions,
-        maxAge: 15 * 60 * 1000, // 15 minutes
+        maxAge: ms(env.JWT_ACCESS_EXPIRES_IN as StringValue),
     });
 
     res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
         ...baseCookieOptions,
-        maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+        maxAge: ms(env.JWT_REFRESH_EXPIRES_IN as StringValue),
     });
 };
 

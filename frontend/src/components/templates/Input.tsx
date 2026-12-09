@@ -13,8 +13,13 @@ const stylesByType: Record<string, string> = {
     file: 'w-full p-2 rounded-lg border-cream-dark file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-lilac file:text-purple hover:file:bg-purple-light/20 file:cursor-pointer cursor-pointer',
 }
 
-const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(
-    ({ className, type = 'text', ...props }, ref) => {
+interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
+    errorId?: string
+    hasError?: boolean
+}
+
+const Input = forwardRef<HTMLInputElement, InputProps>(
+    ({ className, type = 'text', errorId, hasError, ...props }, ref) => {
         const isSpecialType = type === 'checkbox' || type === 'radio' || type === 'range' || type === 'color' || type === 'file'
         const typeStyles = stylesByType[type] ?? stylesByType.default
 
@@ -22,7 +27,9 @@ const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>
             <input
                 ref={ref}
                 type={type}
-                className={twMerge(isSpecialType ? typeStyles : twMerge(baseStyles, typeStyles), className)}
+                aria-describedby={errorId}
+                aria-invalid={hasError ? 'true' : undefined}
+                className={twMerge(isSpecialType ? typeStyles : twMerge(baseStyles, typeStyles), hasError && 'border-error', className)}
                 {...props}
             />
         )

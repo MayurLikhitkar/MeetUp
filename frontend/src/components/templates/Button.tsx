@@ -29,7 +29,7 @@ const sizeStyles: Record<Size, string> = {
 };
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-    ({ className = "", variant = "purple", size = "sm", children, ...props }, ref) => {
+    ({ className = "", variant = "purple", size = "md", children, ...props }, ref) => {
         return (
             <button
                 ref={ref}

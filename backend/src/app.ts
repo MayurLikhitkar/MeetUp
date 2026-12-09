@@ -7,12 +7,13 @@ import { errorResponse, successResponse } from './utils/responseHandler.js';
 import authRoutes from './routes/auth.routes.js';
 import meetingRoutes from './routes/meeting.routes.js';
 import cookieParser from 'cookie-parser';
+import { env } from './config/env.config.js';
 
 const app: Application = express();
 
 
 app.use(helmet());
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

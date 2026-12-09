@@ -90,9 +90,11 @@ const Login = () => {
                                 type="email"
                                 placeholder="you@example.com"
                                 autoComplete="email"
+                                errorId="login-email-error"
+                                hasError={!!errors.email}
                                 {...register("email")}
                             />
-                            <span className={FORM_ERROR}>{errors.email?.message}</span>
+                            <span id="login-email-error" className={FORM_ERROR}>{errors.email?.message}</span>
                         </div>
 
                         <div>
@@ -102,9 +104,11 @@ const Login = () => {
                                 type="password"
                                 placeholder="Enter your password"
                                 autoComplete="current-password"
+                                errorId="login-password-error"
+                                hasError={!!errors.password}
                                 {...register("password")}
                             />
-                            <span className={FORM_ERROR}>{errors.password?.message}</span>
+                            <span id="login-password-error" className={FORM_ERROR}>{errors.password?.message}</span>
                         </div>
 
                         <Button

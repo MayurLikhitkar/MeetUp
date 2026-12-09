@@ -18,8 +18,14 @@ interface ApiErrorResponse {
  * Error instances lose message/stack on JSON.stringify otherwise.
  */
 function serializeError(error: unknown): unknown {
+    if (error == null) return null;
+
+    if (Array.isArray(error)) {
+        return error;
+    }
+
     if (!(error instanceof Error)) {
-        return null;
+        return env.NODE_ENV === "production" ? null : error;
     }
 
     if (env.NODE_ENV === "production") {

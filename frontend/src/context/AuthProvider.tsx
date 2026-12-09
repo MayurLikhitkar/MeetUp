@@ -27,6 +27,14 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
     }, [syncUser]);
 
     useEffect(() => {
+        const onSessionExpired = () => {
+            setUser(null);
+        };
+        window.addEventListener("auth:session-expired", onSessionExpired);
+        return () => window.removeEventListener("auth:session-expired", onSessionExpired);
+    }, []);
+
+    useEffect(() => {
         let active = true;
 
         void (async () => {

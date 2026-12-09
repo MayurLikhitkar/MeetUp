@@ -11,20 +11,16 @@ import { FORM_ERROR } from "../../utils/ui";
 
 const scheduleSchema = z
     .object({
-        title: z
+        title: z.string().trim().min(3).max(100),
+        description: z.string().trim().max(500),
+        date: z
             .string()
-            .trim()
-            .min(3, "Title must be at least 3 characters")
-            .max(100, "Title cannot exceed 100 characters"),
-        description: z.string().trim().max(500, "Description cannot exceed 500 characters"),
-        date: z.date({ message: "Choose a date" }),
+            .min(1, "Choose a date")
+            .refine((v) => !Number.isNaN(Date.parse(v)), "Choose a valid date"),
         time: z.string().min(1, "Choose a time"),
     })
     .refine(
-        (v) =>
-            !v.date ||
-            !v.time ||
-            new Date(`${v.date}T${v.time}`).getTime() > Date.now(),
+        (v) => new Date(`${v.date}T${v.time}`).getTime() > Date.now(),
         { message: "Choose a future date and time", path: ["date"] }
     );
 
@@ -46,11 +42,22 @@ const ScheduleMeetingModal = ({
     const {
         register,
         handleSubmit,
+        reset,
         formState: { errors },
     } = useForm<ScheduleFormFields>({
         resolver: zodResolver(scheduleSchema),
-        defaultValues: { title: "", description: "", date: new Date(), time: "" },
+        defaultValues: {
+            title: "",
+            description: "",
+            date: new Date().toISOString().split("T")[0],
+            time: "",
+        },
     });
+
+    const handleFormSubmit = (values: ScheduleFormFields) => {
+        onSubmit(values);
+        reset();
+    };
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Schedule a meeting" icon={FiCalendar}>
@@ -58,14 +65,16 @@ const ScheduleMeetingModal = ({
                 Set a time, share the link, and make it happen.
             </p>
 
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(handleFormSubmit)}>
                 <Label label="Meeting title" htmlFor="meeting-title" />
                 <Input
                     id="meeting-title"
                     placeholder="e.g. Weekly team sync"
+                    errorId="meeting-title-error"
+                    hasError={!!errors.title}
                     {...register("title")}
                 />
-                <span className={FORM_ERROR}>{errors.title?.message}</span>
+                <span id="meeting-title-error" className={FORM_ERROR}>{errors.title?.message}</span>
 
                 <label htmlFor="meeting-description" className="mb-1.75 mt-3.25 block text-[11px] font-extrabold text-ink">
                     Description{" "}
@@ -86,19 +95,23 @@ const ScheduleMeetingModal = ({
                         <Input
                             id="meeting-date"
                             type="date"
+                            errorId="meeting-date-error"
+                            hasError={!!errors.date}
                             min={new Date().toISOString().split("T")[0]}
                             {...register("date")}
                         />
-                        <span className={FORM_ERROR}>{errors.date?.message}</span>
+                        <span id="meeting-date-error" className={FORM_ERROR}>{errors.date?.message}</span>
                     </div>
                     <div>
                         <Label label="Time" htmlFor="meeting-time" />
                         <Input
                             id="meeting-time"
                             type="time"
+                            errorId="meeting-time-error"
+                            hasError={!!errors.time}
                             {...register("time")}
                         />
-                        <span className={FORM_ERROR}>{errors.time?.message}</span>
+                        <span id="meeting-time-error" className={FORM_ERROR}>{errors.time?.message}</span>
                     </div>
                 </div>
 

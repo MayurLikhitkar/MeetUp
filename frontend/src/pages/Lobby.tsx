@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -22,6 +22,7 @@ import Input from "../components/templates/Input";
 import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 import { STORAGE_KEYS } from "../utils/constants";
 import { fetchMeetingByCode, joinMeetingRequest } from "../services/meetingService";
+import useAuth from "../context/useAuth";
 import toast from "react-hot-toast";
 
 const nameSchema = z.object({
@@ -38,11 +39,12 @@ const TOGGLE =
 
 const Lobby = () => {
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
-    const code = (searchParams.get("code") || "DEMO-ROOM").toUpperCase();
-    const isHost = searchParams.get("host") === "1";
+    const { code: paramCode } = useParams();
+    const { user } = useAuth();
+    const code = (paramCode || "DEMO-ROOM").toUpperCase();
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
+    const isHost = meeting !== null && meeting.hostId === user?.id;
     const [loading, setLoading] = useState(true);
     const [joining, setJoining] = useState(false);
     const [micOn, setMicOn] = useState(true);
@@ -70,14 +72,26 @@ const Lobby = () => {
             return;
         }
 
+        let ignore = false;
+
         fetchMeetingByCode(code)
             .then((res) => {
-                if (res?.success && res.data) {
+                if (!ignore && res?.success && res.data) {
                     setMeeting(res.data);
                 }
             })
-            .catch(() => { })
-            .finally(() => setLoading(false));
+            .catch(() => {
+                if (!ignore) {
+                    toast.error("Could not load meeting details");
+                }
+            })
+            .finally(() => {
+                if (!ignore) setLoading(false);
+            });
+
+        return () => {
+            ignore = true;
+        };
     }, [code, setValue]);
 
     const title =
@@ -92,7 +106,7 @@ const Lobby = () => {
         );
 
         if (code === "DEMO-ROOM") {
-            void navigate(`/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`);
+            await navigate(`/room/${encodeURIComponent(code)}`);
             return;
         }
 
@@ -100,7 +114,7 @@ const Lobby = () => {
         try {
             const res = await joinMeetingRequest(code);
             if (res.success) {
-                void navigate(`/room?code=${encodeURIComponent(code)}${isHost ? "&host=1" : ""}`);
+                await navigate(`/room/${encodeURIComponent(code)}`);
             } else {
                 toast.error(res.message || "Could not join meeting");
             }
@@ -112,14 +126,18 @@ const Lobby = () => {
     };
 
     const copy = async () => {
+        if (!navigator.clipboard) {
+            toast.error("Clipboard not available — please copy the link manually.");
+            return;
+        }
         try {
             await navigator.clipboard.writeText(
-                `${window.location.origin}/lobby?code=${code}`
+                `${window.location.origin}/lobby/${code}`
             );
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
         } catch {
-            /* empty */
+            toast.error("Could not copy link");
         }
     };
 

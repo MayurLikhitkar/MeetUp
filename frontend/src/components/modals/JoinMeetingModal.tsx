@@ -23,25 +23,40 @@ const JoinMeetingModal = ({ isOpen, onClose, onSubmit }: JoinMeetingModalProps) 
     const {
         register,
         handleSubmit,
+        reset,
         formState: { errors },
     } = useForm<JoinMeetingFields>({
         resolver: zodResolver(joinSchema),
     });
 
+    const handleClose = () => {
+        reset();
+        onClose();
+    };
+
+    const handleFormSubmit = (fields: JoinMeetingFields) => {
+        onSubmit(fields);
+        reset();
+    };
+
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Join a meeting" icon={FiVideo}>
+        <Modal isOpen={isOpen} onClose={handleClose} title="Join a meeting" icon={FiVideo}>
             <p className="mb-6 text-xs leading-relaxed text-grey">
                 Have a code? Enter it below and we'll take you there.
             </p>
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(handleFormSubmit)}>
                 <Label label="Meeting code" htmlFor="home-code" />
                 <Input
                     id="home-code"
-                    placeholder="e.g. abc-defg-hij"
+                    placeholder="e.g. ABC-DEFG-HIJ"
+                    autoCapitalize="characters"
+                    style={{ textTransform: "uppercase" }}
+                    errorId="home-code-error"
+                    hasError={!!errors.code}
                     {...register("code")}
                     autoFocus
                 />
-                <span className={FORM_ERROR}>{errors.code?.message}</span>
+                <span id="home-code-error" className={FORM_ERROR}>{errors.code?.message}</span>
                 <Button
                     type="submit"
                     variant="purple"

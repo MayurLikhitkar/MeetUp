@@ -1,10 +1,50 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { FiArrowUpRight, FiCalendar, FiGrid, FiHelpCircle, FiLink, FiLogOut, FiMoreHorizontal, FiSettings, FiX } from "react-icons/fi";
+import { twMerge } from "tailwind-merge";
 import Logo from "../common/Logo";
 import Button from "../templates/Button";
 
-const SIDEBAR_LINK =
+interface SidebarLinkProps {
+    icon: ReactNode;
+    label: string;
+    badge?: number;
+    active?: boolean;
+    href?: string;
+    to?: string;
+    className?: string;
+    onClick?: (e: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>) => void;
+}
+
+const SIDEBAR_LINK_CLASSES =
     "flex h-10 w-full items-center gap-3.5 rounded-lg border-0 bg-transparent px-3.5 text-left text-xs font-bold text-grey transition-colors hover:bg-lilac hover:text-purple [&>svg]:shrink-0 [&>svg]:text-base";
+
+const SidebarLink = ({ icon, label, badge, active, href, to, className, onClick }: SidebarLinkProps) => {
+    const classes = twMerge(SIDEBAR_LINK_CLASSES, active && "bg-lilac text-purple", className);
+    const content = (
+        <>
+            {icon}
+            {label}
+            {badge !== undefined && (
+                <span className="ml-auto rounded-md bg-lilac px-1.5 py-0.5 text-[10px] text-purple">
+                    {badge}
+                </span>
+            )}
+        </>
+    );
+
+    if (to) {
+        return <Link to={to} className={classes}>{content}</Link>;
+    }
+    if (href) {
+        return <a href={href} onClick={onClick} className={classes}>{content}</a>;
+    }
+    return (
+        <Button type="button" variant="text" onClick={onClick} className={twMerge(classes, "justify-start font-bold")}>
+            {content}
+        </Button>
+    );
+};
 
 interface DashboardSidebarProps {
     isOpen: boolean;
@@ -52,52 +92,43 @@ const DashboardSidebar = ({
                 WORKSPACE
             </div>
             <nav className="flex flex-col gap-1">
-                <a
+                <SidebarLink
                     href="/dashboard"
+                    active
+                    icon={<FiGrid />}
+                    label="Overview"
                     onClick={(e) => {
                         e.preventDefault();
                         onSelectTab("all");
                     }}
-                    className={`${SIDEBAR_LINK} bg-lilac text-purple`}
-                >
-                    <FiGrid /> Overview
-                </a>
-                <Button
-                    type="button"
-                    variant="text"
+                />
+                <SidebarLink
+                    icon={<FiCalendar />}
+                    label="My meetings"
+                    badge={upcomingCount}
                     onClick={() => onSelectTab("upcoming")}
-                    className={`${SIDEBAR_LINK} justify-start font-bold`}
-                >
-                    <FiCalendar /> My meetings{" "}
-                    <span className="ml-auto rounded-md bg-lilac px-1.5 py-0.5 text-[10px] text-purple">
-                        {upcomingCount}
-                    </span>
-                </Button>
-                <Button
-                    type="button"
-                    variant="text"
+                />
+                <SidebarLink
+                    icon={<FiLink />}
+                    label="Join a meeting"
                     onClick={onOpenJoin}
-                    className={`${SIDEBAR_LINK} justify-start font-bold`}
-                >
-                    <FiLink /> Join a meeting
-                </Button>
+                />
             </nav>
 
             <div className="mx-3.5 mb-3 mt-9 text-[10px] font-extrabold tracking-widest text-grey-light">
                 PREFERENCES
             </div>
             <nav className="flex flex-col gap-1">
-                <Button
-                    type="button"
-                    variant="text"
+                <SidebarLink
+                    icon={<FiSettings />}
+                    label="Settings"
                     onClick={onOpenSettings}
-                    className={`${SIDEBAR_LINK} justify-start font-bold`}
-                >
-                    <FiSettings /> Settings
-                </Button>
-                <a href="mailto:hello@huddle.example" className={SIDEBAR_LINK}>
-                    <FiHelpCircle /> Help & support
-                </a>
+                />
+                <SidebarLink
+                    href="mailto:hello@huddle.example"
+                    icon={<FiHelpCircle />}
+                    label="Help & support"
+                />
             </nav>
 
             <div className="mt-auto">
@@ -121,18 +152,19 @@ const DashboardSidebar = ({
                 </div>
 
                 {onLogout ? (
-                    <Button
-                        type="button"
-                        variant="text"
+                    <SidebarLink
+                        icon={<FiLogOut />}
+                        label="Log out"
                         onClick={onLogout}
-                        className={`${SIDEBAR_LINK} mb-3 justify-start font-bold text-error hover:bg-error-light/15 hover:text-error-dark`}
-                    >
-                        <FiLogOut /> Log out
-                    </Button>
+                        className="mb-3 text-error hover:bg-error-light/15 hover:text-error-dark"
+                    />
                 ) : (
-                    <Link to="/" className={`${SIDEBAR_LINK} mb-3`}>
-                        <FiLogOut /> Back to home
-                    </Link>
+                    <SidebarLink
+                        to="/"
+                        icon={<FiLogOut />}
+                        label="Back to home"
+                        className="mb-3"
+                    />
                 )}
 
                 <Button

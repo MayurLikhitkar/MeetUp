@@ -11,7 +11,6 @@ import Input from "../components/templates/Input";
 import Label from "../components/templates/Label";
 import useAuth from "../context/useAuth";
 import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
-import { API_URL } from "../config/envConfig";
 
 const signupSchema = z.object({
     name: z.string().trim().min(2, "Name must be at least 2 characters"),
@@ -52,7 +51,7 @@ const Signup = () => {
             toast.error(message);
         }
     };
-console.log(API_URL)
+
     return (
         <div className="min-h-screen bg-cream-light text-ink">
             <header className={`flex items-center justify-between ${PAGE}`}>
@@ -91,9 +90,11 @@ console.log(API_URL)
                                 id="signup-name"
                                 placeholder="Ava Chen"
                                 autoComplete="name"
+                                errorId="signup-name-error"
+                                hasError={!!errors.name}
                                 {...register("name")}
                             />
-                            <span className={FORM_ERROR}>{errors.name?.message}</span>
+                            <span id="signup-name-error" className={FORM_ERROR}>{errors.name?.message}</span>
                         </div>
 
                         <div>
@@ -103,9 +104,11 @@ console.log(API_URL)
                                 type="email"
                                 placeholder="you@example.com"
                                 autoComplete="email"
+                                errorId="signup-email-error"
+                                hasError={!!errors.email}
                                 {...register("email")}
                             />
-                            <span className={FORM_ERROR}>{errors.email?.message}</span>
+                            <span id="signup-email-error" className={FORM_ERROR}>{errors.email?.message}</span>
                         </div>
 
                         <div>
@@ -115,9 +118,11 @@ console.log(API_URL)
                                 type="password"
                                 placeholder="At least 6 characters"
                                 autoComplete="new-password"
+                                errorId="signup-password-error"
+                                hasError={!!errors.password}
                                 {...register("password")}
                             />
-                            <span className={FORM_ERROR}>{errors.password?.message}</span>
+                            <span id="signup-password-error" className={FORM_ERROR}>{errors.password?.message}</span>
                         </div>
 
                         <Button

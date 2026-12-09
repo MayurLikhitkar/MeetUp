@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import {
     FiCheck,
     FiChevronDown,
@@ -19,6 +19,7 @@ import LeaveMeetingModal from "../components/modals/LeaveMeetingModal";
 import { faces } from "../utils/content";
 import { STORAGE_KEYS } from "../utils/constants";
 import { endMeetingRequest, fetchMeetingByCode, leaveMeetingRequest } from "../services/meetingService";
+import useAuth from "../context/useAuth";
 import type { ChatMessage, Meeting } from "../types/meeting";
 import toast from "react-hot-toast";
 
@@ -38,11 +39,11 @@ function readRoomPreferences(code: string): { micOn?: boolean; cameraOn?: boolea
 const Room = () => {
     const navigate = useNavigate();
     const { code: paramCode } = useParams();
-    const [searchParams] = useSearchParams();
-    const code = (paramCode || searchParams.get("code") || "DEMO-ROOM").toUpperCase();
-    const isHost = searchParams.get("host") === "1";
+    const { user } = useAuth();
+    const code = (paramCode || "DEMO-ROOM").toUpperCase();
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
+    const isHost = meeting !== null && meeting.hostId === user?.id;
     const [name] = useState<string>(
         () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
     );
@@ -64,14 +65,24 @@ const Room = () => {
 
     useEffect(() => {
         if (code === "DEMO-ROOM") return;
+
+        let ignore = false;
+
         fetchMeetingByCode(code)
             .then((res) => {
+                if (ignore) return;
                 if (res.success && res.data) setMeeting(res.data);
                 else toast.error(res.message || "Could not load meeting");
             })
             .catch((error) => {
-                toast.error(error instanceof Error ? error.message : "Could not load meeting");
+                if (!ignore) {
+                    toast.error(error instanceof Error ? error.message : "Could not load meeting");
+                }
             });
+
+        return () => {
+            ignore = true;
+        };
     }, [code]);
 
     useEffect(() => {
@@ -87,14 +98,18 @@ const Room = () => {
         meeting?.title || (isDemo ? "Team catch-up" : "Your meeting space");
 
     const copyInviteLink = async () => {
+        if (!navigator.clipboard) {
+            toast.error("Clipboard not available — please copy the link manually.");
+            return;
+        }
         try {
             await navigator.clipboard.writeText(
-                `${window.location.origin}/lobby?code=${code}`
+                `${window.location.origin}/lobby/${code}`
             );
             setCopied(true);
             setTimeout(() => setCopied(false), 2300);
         } catch {
-            /* empty */
+            toast.error("Could not copy link");
         }
     };
 
@@ -155,10 +170,10 @@ const Room = () => {
                     </span>
                     <span className="mx-3 h-7 border-l border-grey-dark md:mx-5" />
                     <div>
-                        <strong className="block max-w-28 overflow-hidden text-ellipsis whitespace-nowrap text-xs md:max-w-none">
+                        <strong className="block max-w-28 overflow-hidden text-ellipsis whitespace-nowrap text-sm md:max-w-none">
                             {title}
                         </strong>
-                        <span className="mt-1 block text-[10px] text-gray md:text-xs">
+                        <span className="mt-1 block text-[10px] text-lilac md:text-xs">
                             <span className="mr-1.5 inline-block size-1.5 rounded-full bg-success-light ring-2 ring-success-light/20" />{" "}
                             {isDemo ? "Demo room" : "Live meeting"}{" "}
                             <span className="mx-1">·</span> {time}
@@ -172,10 +187,9 @@ const Room = () => {
                     </span>
                     <Button
                         type="button"
-                        variant="transparent"
+                        variant="purple"
                         size="sm"
                         onClick={copyInviteLink}
-                        className="h-8 w-9 border-purple-light bg-purple-dark/40 px-0 text-xs font-bold text-lilac hover:bg-purple-dark/60 md:w-auto md:justify-start md:px-3"
                     >
                         {copied ? (
                             <FiCheck className="text-sm" />
@@ -253,32 +267,26 @@ const Room = () => {
                         )}
 
                         {!isDemo && (
-                            <div className="relative flex min-h-0 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl bg-grey-dark/50 p-5 text-center">
-                                <span className="mb-4 text-6xl leading-none text-purple-light">
-                                    ✳
-                                </span>
+                            <div className="flex flex-col items-center justify-center overflow-hidden gap-3 rounded-xl bg-grey-dark/50 p-5 text-center">
                                 <strong className="font-display text-lg">
                                     It starts with you.
                                 </strong>
                                 <p className="max-w-52 text-xs leading-relaxed text-gray">
                                     Share your meeting link to bring everyone together.
                                 </p>
-                                <button
+                                <Button
                                     type="button"
+                                    variant="purple"
                                     onClick={copyInviteLink}
-                                    className="mt-2 flex items-center gap-1.5 rounded-lg border border-purple-light bg-purple-dark/40 px-3 py-2 text-xs font-bold text-lilac"
                                 >
                                     <FiCopy /> {copied ? "Link copied" : "Copy invite link"}
-                                </button>
+                                </Button>
                             </div>
                         )}
 
                         <div className="relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial from-grey-dark via-ink to-ink">
-                            <span className="absolute right-5 top-2.5 text-3xl text-grey-dark">
-                                ✳
-                            </span>
                             <div className="flex flex-col items-center gap-3">
-                                <span className="grid size-14 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple text-2xl font-extrabold xs:size-22 xs:text-3xl">
+                                <span className="grid size-12 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple text-2xl font-extrabold xs:size-22 xs:text-3xl">
                                     {name.charAt(0).toUpperCase()}
                                 </span>
                                 <small className="text-xs text-gray">

@@ -11,7 +11,7 @@ const envSchema = z.object({
     PORT: z
         .string()
         .default('3001')
-        .transform((val) => Number(val))
+        .transform(Number)
         .refine((val) => !Number.isNaN(val) && val > 0 && val < 65536, {
             error: 'PORT must be a valid number between 1 and 65535',
         }),
@@ -21,7 +21,7 @@ const envSchema = z.object({
     BCRYPT_SALT_ROUNDS: z
         .string()
         .default('12')
-        .transform((val) => Number(val))
+        .transform(Number)
         .refine((val) => !Number.isNaN(val) && val >= 4 && val <= 15, {
             error: 'BCRYPT_SALT_ROUNDS must be between 4 and 15 (bcrypt cost factor)',
         }),
@@ -39,7 +39,7 @@ const envSchema = z.object({
 
     JWT_ACCESS_EXPIRES_IN: z
         .string()
-        .default('6h'),
+        .default('15m'),
 
     JWT_REFRESH_SECRET: z
         .string()
@@ -48,6 +48,8 @@ const envSchema = z.object({
     JWT_REFRESH_EXPIRES_IN: z
         .string()
         .default('6h'),
+
+    CORS_ORIGIN: z.url({ error: 'CORS_ORIGIN must be a valid URL' })
 });
 
 // parse() throws if validation fails — fails fast at startup

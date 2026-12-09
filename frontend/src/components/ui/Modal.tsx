@@ -37,62 +37,61 @@ const Modal = ({
     className,
     maxWidth = 'md',
 }: ModalProps) => {
-    const modalRef = useRef<HTMLDivElement>(null);
+    const dialogRef = useRef<HTMLDialogElement>(null);
 
     useEffect(() => {
-        const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
+        const dialog = dialogRef.current;
+        if (!dialog) return;
 
         if (isOpen) {
-            document.addEventListener('keydown', handleEscape);
+            if (!dialog.open) dialog.showModal();
             document.body.style.overflow = 'hidden';
+        } else if (dialog.open) {
+            dialog.close();
+            document.body.style.overflow = 'unset';
         }
 
         return () => {
-            document.removeEventListener('keydown', handleEscape);
             document.body.style.overflow = 'unset';
         };
-    }, [isOpen, onClose]);
+    }, [isOpen]);
 
-    if (!isOpen) return null;
-
-    const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.target === e.currentTarget) onClose();
+    const handleBackdropClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+        if (e.target === dialogRef.current) onClose();
     };
 
     return (
-        <div
-            className="fixed inset-0 z-9999 flex items-center justify-center bg-ink/50 backdrop-blur-sm p-4 animate-in fade-in duration-200 m-0"
+        <dialog
+            ref={dialogRef}
+            onClose={onClose}
             onClick={handleBackdropClick}
+            aria-labelledby="modal-title"
+            aria-modal="true"
+            className={twMerge(
+                'm-auto w-full rounded-2xl bg-white p-0 shadow-xl backdrop:bg-ink/50 backdrop:backdrop-blur-sm open:flex open:flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200',
+                maxWidthClasses[maxWidth],
+                className
+            )}
         >
-            <div
-                ref={modalRef}
-                className={twMerge(
-                    'bg-white rounded-2xl shadow-xl w-full flex flex-col max-h-[90vh] overflow-hidden animate-in zoom-in-95 duration-200',
-                    maxWidthClasses[maxWidth],
-                    className
-                )}
-            >
-                {/* Header */}
-                <div className="flex items-center justify-between px-6 py-4 border-b border-cream-dark">
-                    <h2 className="text-xl font-semibold text-ink flex items-center gap-3">{Icon && <Icon className='inline-block' />}{title}</h2>
-                    <Button
-                        onClick={onClose}
-                        variant="text"
-                        className="text-ink hover:shadow-sm p-1.5 border border-cream-dark"
-                        aria-label="Close modal"
-                    >
-                        <MdClose className="text-xl" />
-                    </Button>
-                </div>
-
-                {/* Content */}
-                <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
-                    {children}
-                </div>
+            {/* Header */}
+            <div className="flex items-center justify-between px-6 py-4 border-b border-cream-dark">
+                <h2 id="modal-title" className="text-xl font-semibold text-ink flex items-center gap-3">{Icon && <Icon className='inline-block' />}{title}</h2>
+                <Button
+                    type="button"
+                    onClick={onClose}
+                    variant="text"
+                    className="text-ink hover:shadow-sm p-1.5 border border-cream-dark"
+                    aria-label="Close modal"
+                >
+                    <MdClose className="text-xl" />
+                </Button>
             </div>
-        </div>
+
+            {/* Content */}
+            <div className="p-6 overflow-y-auto custom-scrollbar flex-1">
+                {children}
+            </div>
+        </dialog>
     );
 };
 

@@ -24,15 +24,55 @@ import type { Meeting, MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
 import useAuth from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
-import { format } from "date-fns";
 
-const QUICK_CARD =
-    "relative grid h-24 grid-cols-[40px_1fr] content-center gap-x-3 overflow-hidden rounded-xl border border-cream-dark bg-white px-4 py-3.5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg md:flex md:h-36 md:flex-col md:items-stretch md:gap-x-0";
-const QUICK_ICON =
-    "row-span-2 grid size-9 shrink-0 place-items-center self-start rounded-lg bg-white/20 text-base md:row-auto md:z-10 md:mb-4";
-const QUICK_STRONG =
-    "block font-display text-xs tracking-tight md:text-xs lg:text-sm";
-const QUICK_SMALL = "mt-1.5 block text-[10px] text-grey-light";
+interface QuickCardProps {
+    icon: React.ReactNode;
+    title: string;
+    subtitle: string;
+    onClick: () => void;
+    disabled?: boolean;
+    className?: string;
+    iconClassName?: string;
+    subtitleClassName?: string;
+    arrowClassName?: string;
+    children?: React.ReactNode;
+}
+
+const QuickCard = ({
+    icon,
+    title,
+    subtitle,
+    onClick,
+    disabled,
+    className = "",
+    iconClassName = "",
+    subtitleClassName = "",
+    arrowClassName = "text-grey-light",
+    children,
+}: QuickCardProps) => (
+    <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className={`relative grid h-24 grid-cols-[40px_1fr] content-center gap-x-3 overflow-hidden rounded-xl border border-cream-dark bg-white px-4 py-3.5 text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 md:flex md:h-36 md:flex-col md:items-stretch md:gap-x-0 ${className}`}
+    >
+        <span className={`row-span-2 grid size-9 shrink-0 place-items-center self-start rounded-lg bg-white/20 text-base md:row-auto md:z-10 md:mb-4 ${iconClassName}`}>
+            {icon}
+        </span>
+        <span className="self-center md:z-10">
+            <strong className="block font-display text-xs tracking-tight md:text-xs lg:text-sm">
+                {title}
+            </strong>
+            <small className={`mt-1.5 block text-[10px] text-grey-light ${subtitleClassName}`}>
+                {subtitle}
+            </small>
+        </span>
+        <span className={`absolute right-5 top-9 z-10 text-base md:top-6 ${arrowClassName}`}>
+            <FiArrowUpRight />
+        </span>
+        {children}
+    </button>
+);
 
 export type { Meeting };
 
@@ -55,18 +95,28 @@ const Dashboard = () => {
     const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_SETUP);
 
     useEffect(() => {
+        let ignore = false;
+
         fetchMeetings()
             .then((res) => {
-                if (res.success && Array.isArray(res.data)) {
+                if (!ignore && res.success && Array.isArray(res.data)) {
                     setMeetings(res.data);
                 }
             })
             .catch((error) => {
-                toast.error(
-                    error instanceof Error ? error.message : "Failed to load meetings"
-                );
+                if (!ignore) {
+                    toast.error(
+                        error instanceof Error ? error.message : "Failed to load meetings"
+                    );
+                }
             })
-            .finally(() => setLoading(false));
+            .finally(() => {
+                if (!ignore) setLoading(false);
+            });
+
+        return () => {
+            ignore = true;
+        };
     }, []);
 
     async function handleCreateMeeting(values?: ScheduleFormFields) {
@@ -76,9 +126,7 @@ const Dashboard = () => {
                 title: values?.title,
                 description: values?.description,
                 isInstant: !values,
-                scheduledStartTime: values
-                    ? new Date(`${format(values.date, "yyyy-MM-dd")}T${values.time}`).toISOString()
-                    : null,
+                scheduledStartTime: new Date(`${values.date}T${values.time}`).toISOString(),
                 settings: preferences,
             });
 
@@ -90,7 +138,7 @@ const Dashboard = () => {
                 if (values) {
                     toast.success(res.message || "Meeting scheduled successfully");
                 } else {
-                    await navigate(`/lobby?code=${createdMeeting.meetingCode}&host=1`);
+                    await navigate(`/lobby/${createdMeeting.meetingCode}`);
                 }
             } else {
                 toast.error(res.message || "Could not create meeting");
@@ -105,9 +153,13 @@ const Dashboard = () => {
     }
 
     const copyLink = async (code: string) => {
+        if (!navigator.clipboard) {
+            toast.error("Clipboard not available — please copy the link manually.");
+            return;
+        }
         try {
             await navigator.clipboard.writeText(
-                `${window.location.origin}/lobby?code=${code}`
+                `${window.location.origin}/lobby/${code}`
             );
             toast.success("Meeting link copied to clipboard");
         } catch {
@@ -116,7 +168,7 @@ const Dashboard = () => {
     };
 
     const handleJoinFromModal = async ({ code }: JoinMeetingFields) => {
-        await navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+        await navigate(`/lobby/${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
     const handleSavePreferences = (name: string, updatedPrefs: MeetingSettings) => {
@@ -239,68 +291,36 @@ const Dashboard = () => {
                     </div>
 
                     <div className="mb-12 grid grid-cols-1 gap-3 md:grid-cols-3 lg:gap-4">
-                        <button
-                            type="button"
+                        <QuickCard
+                            icon={<FiVideo />}
+                            title={busy ? "Starting meeting..." : "Start an instant meeting"}
+                            subtitle="Jump in and get talking right away"
                             onClick={() => handleCreateMeeting()}
                             disabled={busy}
-                            className={`${QUICK_CARD} border-purple bg-purple text-white`}
+                            className="border-purple bg-purple text-white"
+                            subtitleClassName="text-lilac"
+                            arrowClassName="text-white"
                         >
-                            <span className={QUICK_ICON}>
-                                <FiVideo />
-                            </span>
-                            <span className="self-center md:z-10">
-                                <strong className={QUICK_STRONG}>
-                                    Start an instant meeting
-                                </strong>
-                                <small className={`${QUICK_SMALL} text-lilac`}>
-                                    Jump in and get talking right away
-                                </small>
-                            </span>
-                            <span className="absolute right-5 top-9 z-10 text-base text-white md:top-6">
-                                <FiArrowUpRight />
-                            </span>
                             <span className="pointer-events-none absolute -bottom-24 -right-5 select-none text-[180px] leading-none text-white/10">
                                 ✳
                             </span>
-                        </button>
+                        </QuickCard>
 
-                        <button
-                            type="button"
+                        <QuickCard
+                            icon={<FiCalendarIcon />}
+                            title="Schedule for later"
+                            subtitle="Find a time that works for everyone"
                             onClick={() => setModal("schedule")}
-                            className={QUICK_CARD}
-                        >
-                            <span className={`${QUICK_ICON} bg-lilac text-purple`}>
-                                <FiCalendarIcon />
-                            </span>
-                            <span className="self-center md:z-10">
-                                <strong className={QUICK_STRONG}>Schedule for later</strong>
-                                <small className={QUICK_SMALL}>
-                                    Find a time that works for everyone
-                                </small>
-                            </span>
-                            <span className="absolute right-5 top-9 z-10 text-base text-grey-light md:top-6">
-                                <FiArrowUpRight />
-                            </span>
-                        </button>
+                            iconClassName="bg-lilac text-purple"
+                        />
 
-                        <button
-                            type="button"
+                        <QuickCard
+                            icon={<FiLinkIcon />}
+                            title="Join a meeting"
+                            subtitle="Have a code? You're in the right place"
                             onClick={() => setModal("join")}
-                            className={QUICK_CARD}
-                        >
-                            <span className={`${QUICK_ICON} bg-cream text-warn-dark`}>
-                                <FiLinkIcon />
-                            </span>
-                            <span className="self-center md:z-10">
-                                <strong className={QUICK_STRONG}>Join a meeting</strong>
-                                <small className={QUICK_SMALL}>
-                                    Have a code? You&apos;re in the right place
-                                </small>
-                            </span>
-                            <span className="absolute right-5 top-9 z-10 text-base text-grey-light md:top-6">
-                                <FiArrowUpRight />
-                            </span>
-                        </button>
+                            iconClassName="bg-cream text-warn-dark"
+                        />
                     </div>
 
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_224px] xl:grid-cols-[minmax(0,1fr)_256px]">
@@ -373,8 +393,9 @@ const Dashboard = () => {
                                             key={meeting.id}
                                             meeting={meeting}
                                             index={index}
+                                            isDemo={!meetings.length}
                                             onCopy={copyLink}
-                                            onJoin={(code) => navigate(`/lobby?code=${code}&host=1`)}
+                                            onJoin={(code) => navigate(`/lobby/${code}`)}
                                         />
                                     ))
                                 ) : (
