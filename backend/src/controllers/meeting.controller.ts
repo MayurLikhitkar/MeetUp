@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { type Request, type Response } from 'express';
 import mongoose from 'mongoose';
-import Meeting from '../models/meeting.model.js';
+import Meeting, { type IMeeting } from '../models/meeting.model.js';
+import type { MeetingStatus } from '../types/meeting.types.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { DEFAULT_MEETING_DATA, HttpStatus } from '../utils/constants.js';
+import { HttpStatus } from '../utils/constants.js';
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
 import type {
     CreateMeetingData,
@@ -48,7 +49,7 @@ export const createMeeting = asyncHandler(
             hostId: hostObjectId,
             isInstant,
             status: isInstant ? 'ongoing' : 'scheduled',
-            scheduledStartTime: scheduledStartTime ? new Date(scheduledStartTime) : null,
+            scheduledStartTime: scheduledStartTime !== null ? new Date(scheduledStartTime) : null,
             startedAt: isInstant ? new Date() : null,
             participants: isInstant
                 ? [{ user: hostObjectId, role: 'host', joinedAt: new Date() }]
@@ -64,11 +65,11 @@ export const createMeeting = asyncHandler(
 
 // GET /api/meetings
 export const getMyMeetings = asyncHandler(async (_req: Request, res: Response) => {
-    const userId = _req.user!.userId;
+    const userObjectId = new mongoose.Types.ObjectId(_req.user!.userId);
     const { status } = (res.locals.query ?? {}) as ListMeetingsQuery;
 
     const filter: Record<string, unknown> = {
-        $or: [{ hostId: userId }, { 'participants.user': userId }],
+        $or: [{ hostId: userObjectId }, { 'participants.user': userObjectId }],
     };
 
     if (status) {
@@ -107,51 +108,82 @@ export const getMeetingByCode = asyncHandler(async (_req: Request, res: Response
 export const joinMeeting = asyncHandler(async (req: Request, res: Response) => {
     const { meetingCode } = res.locals.params as MeetingCodeParam;
     const userId = req.user!.userId;
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const now = new Date();
 
-    const meeting = await Meeting.findOne({ meetingCode });
+    const existing = await Meeting.findOne({ meetingCode }).select('status hostId');
 
-    if (!meeting) {
+    if (!existing) {
         return res.status(HttpStatus.NOT_FOUND).json(
             errorResponse('Meeting not found', 'No meeting exists with this code')
         );
     }
 
-    if (meeting.status === 'ended' || meeting.status === 'cancelled') {
+    if (existing.status === 'ended' || existing.status === 'cancelled') {
         return res.status(HttpStatus.BAD_REQUEST).json(
-            errorResponse('Meeting unavailable', `This meeting has already ${meeting.status}`)
+            errorResponse('Meeting unavailable', `This meeting has already ${existing.status}`)
         );
     }
 
-    const isHost = meeting.hostId.toString() === userId;
+    const isHost = existing.hostId.toString() === userId;
 
-    // If a scheduled meeting is joined by the host, start it automatically
-    if (meeting.status === 'scheduled') {
-        if (!isHost) {
-            return res.status(HttpStatus.FORBIDDEN).json(
-                errorResponse('Meeting has not started', 'Waiting for the host to start the meeting')
-            );
-        }
-        meeting.status = 'ongoing';
-        meeting.startedAt = new Date();
+    if (existing.status === 'scheduled' && !isHost) {
+        return res.status(HttpStatus.FORBIDDEN).json(
+            errorResponse('Meeting has not started', 'Waiting for the host to start the meeting')
+        );
     }
 
-    const existingParticipant = meeting.participants.find(
-        (p) => p.user.toString() === userId
+    const allowedStatuses: MeetingStatus[] = isHost ? ['ongoing', 'scheduled'] : ['ongoing'];
+    const hostStartUpdate: Partial<Pick<IMeeting, 'status' | 'startedAt'>> =
+        isHost && existing.status === 'scheduled'
+            ? { status: 'ongoing', startedAt: now }
+            : {};
+
+    let meeting = await Meeting.findOneAndUpdate(
+        {
+            meetingCode,
+            status: { $in: allowedStatuses },
+            'participants.user': { $ne: userObjectId },
+        },
+        {
+            $push: {
+                participants: {
+                    user: userObjectId,
+                    role: isHost ? 'host' : 'participant',
+                    joinedAt: now,
+                    leftAt: null,
+                },
+            },
+            ...(Object.keys(hostStartUpdate).length > 0 ? { $set: hostStartUpdate } : {}),
+        },
+        { new: true }
     );
 
-    if (existingParticipant) {
-        existingParticipant.joinedAt = new Date();
-        existingParticipant.leftAt = null;
-    } else {
-        meeting.participants.push({
-            user: new mongoose.Types.ObjectId(userId),
-            role: isHost ? 'host' : 'participant',
-            joinedAt: new Date(),
-            leftAt: null,
-        });
+    meeting ??= await Meeting.findOneAndUpdate(
+        {
+            meetingCode,
+            status: { $in: allowedStatuses },
+            'participants.user': userObjectId,
+        },
+        {
+            $set: {
+                'participants.$[p].joinedAt': now,
+                'participants.$[p].leftAt': null,
+                ...hostStartUpdate,
+            },
+        },
+        {
+            arrayFilters: [{ 'p.user': userObjectId }],
+            new: true,
+        }
+    );
+
+    if (!meeting) {
+        return res.status(HttpStatus.CONFLICT).json(
+            errorResponse('Meeting unavailable', 'Unable to join meeting in its current state')
+        );
     }
 
-    await meeting.save();
     await meeting.populate([
         { path: 'hostId', select: 'name email avatar' },
         { path: 'participants.user', select: 'name email avatar' },
@@ -180,7 +212,15 @@ export const leaveMeeting = asyncHandler(async (req: Request, res: Response) => 
     );
 
     if (participant) {
-        participant.leftAt = new Date();
+        const now = new Date();
+        participant.leftAt = now;
+
+        const hasActiveParticipants = meeting.participants.some((p) => !p.leftAt);
+        if (!hasActiveParticipants && meeting.status === 'ongoing') {
+            meeting.status = 'ended';
+            meeting.endedAt = now;
+        }
+
         await meeting.save();
     }
 
@@ -256,7 +296,7 @@ export const endMeeting = asyncHandler(async (req: Request, res: Response) => {
     meeting.status = 'ended';
     meeting.endedAt = now;
     meeting.participants.forEach((p) => {
-        if (!p.leftAt) p.leftAt = now;
+        p.leftAt ??= now;
     });
 
     await meeting.save();

@@ -49,7 +49,23 @@ const envSchema = z.object({
         .string()
         .default('6h'),
 
-    CORS_ORIGIN: z.url({ error: 'CORS_ORIGIN must be a valid URL' })
+    COOKIE_SECRET: z
+        .string()
+        .min(16, { error: 'COOKIE_SECRET must be at least 16 characters long' })
+        .optional(),
+
+    CORS_ORIGIN: z
+        .string()
+        .min(1, { error: 'CORS_ORIGIN is required' })
+        .refine(
+            (val) =>
+                val
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+                    .every((u) => z.url().safeParse(u).success),
+            { error: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs' }
+        )
 });
 
 // parse() throws if validation fails — fails fast at startup

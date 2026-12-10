@@ -3,7 +3,14 @@ import logger from '../utils/logger.js';
 import { env } from './env.config.js';
 
 const connectDB = async () => {
-    const conn = await mongoose.connect(env.MONGO_URI);
+    const conn = await mongoose.connect(env.MONGO_URI, {
+        serverSelectionTimeoutMS: 5000,
+        socketTimeoutMS: 45000,
+        maxPoolSize: 10,
+        retryWrites: true,
+        readPreference: 'primaryPreferred',
+        w: 'majority',
+    });
     logger.info(`MongoDB connected: ${conn.connection.host}`);
 
     mongoose.connection.on('error', (err) => {

@@ -27,7 +27,8 @@ export const createMeetingSchema = z
         scheduledStartTime: z.iso
             .datetime({ error: 'scheduledStartTime must be a valid ISO datetime string' })
             .nullable()
-            .optional(),
+            .optional()
+            .transform((val) => val ?? null),
         settings: meetingSettingsSchema,
     })
     .superRefine((data, ctx) => {
@@ -41,6 +42,12 @@ export const createMeetingSchema = z
             ctx.addIssue({
                 code: 'custom',
                 message: 'scheduledStartTime is required when scheduling a non-instant meeting',
+                path: ['scheduledStartTime'],
+            });
+        } else if (new Date(data.scheduledStartTime).getTime() <= Date.now()) {
+            ctx.addIssue({
+                code: 'custom',
+                message: 'scheduledStartTime must be in the future',
                 path: ['scheduledStartTime'],
             });
         }

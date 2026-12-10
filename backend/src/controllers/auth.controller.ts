@@ -5,7 +5,7 @@ import { errorResponse, successResponse } from '../utils/responseHandler.js';
 import User from '../models/user.model.js';
 import { HttpStatus } from '../utils/constants.js';
 import { comparePassword, hashPassword } from '../utils/bcrypt.js';
-import { clearAuthCookies, generateAccessToken, generateRefreshToken, REFRESH_COOKIE_NAME, setAuthCookies, verifyRefreshToken, type Payload } from '../utils/jwt.js';
+import { clearAuthCookies, generateAccessToken, generateRefreshToken, hashRefreshToken, REFRESH_COOKIE_NAME, setAuthCookies, verifyRefreshToken, type Payload } from '../utils/jwt.js';
 import type { LoginData, RegisterData } from '../validations/user.validation.js';
 
 export const registerUser = asyncHandler(async (req: Request<{}, {}, RegisterData>, res: Response) => {
@@ -36,7 +36,7 @@ export const registerUser = asyncHandler(async (req: Request<{}, {}, RegisterDat
         const accessToken = generateAccessToken(payload);
         const refreshToken = generateRefreshToken(payload);
 
-        user.refreshToken = refreshToken;
+        user.refreshToken = hashRefreshToken(refreshToken);
         await user.save();
 
         setAuthCookies(res, accessToken, refreshToken);
@@ -84,7 +84,7 @@ export const loginUser = asyncHandler(async (req: Request<{}, {}, LoginData>, re
     const accessToken = generateAccessToken(payload);
     const refreshToken = generateRefreshToken(payload);
 
-    user.refreshToken = refreshToken;
+    user.refreshToken = hashRefreshToken(refreshToken);
     await user.save();
 
     setAuthCookies(res, accessToken, refreshToken);
@@ -119,25 +119,32 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
         );
     }
 
-    const user = await User.findById(decoded.userId).select('+refreshToken');
-    if (!user || user.refreshToken !== incomingRefreshToken) {
-        clearAuthCookies(res);
-        return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Session revoked or invalid', 'Please log in again')
-        );
-    }
-
     const payload: Payload = {
-        userId: user._id.toString(),
-        email: user.email,
-        role: user.role,
+        userId: decoded.userId,
+        email: decoded.email,
+        role: decoded.role,
     };
 
     const newAccessToken = generateAccessToken(payload);
     const newRefreshToken = generateRefreshToken(payload);
 
-    user.refreshToken = newRefreshToken;
-    await user.save();
+    const updated = await User.findOneAndUpdate(
+        {
+            _id: decoded.userId,
+            refreshToken: hashRefreshToken(incomingRefreshToken),
+        },
+        {
+            $set: { refreshToken: hashRefreshToken(newRefreshToken) },
+        },
+        { new: true }
+    );
+
+    if (!updated) {
+        clearAuthCookies(res);
+        return res.status(HttpStatus.UNAUTHORIZED).json(
+            errorResponse('Session revoked or invalid', 'Please log in again')
+        );
+    }
 
     setAuthCookies(res, newAccessToken, newRefreshToken);
 
@@ -151,7 +158,7 @@ export const logoutUser = asyncHandler(async (req: Request, res: Response) => {
 
     if (refreshToken) {
         await User.findOneAndUpdate(
-            { refreshToken },
+            { refreshToken: hashRefreshToken(refreshToken) },
             { $set: { refreshToken: null } }
         );
     }
