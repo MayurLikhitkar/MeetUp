@@ -20,26 +20,15 @@ interface ApiErrorResponse {
 function serializeError(error: unknown): unknown {
     if (error == null) return null;
 
-    if (Array.isArray(error)) {
-        return error;
+    // Only real Error objects can leak internals, so only they are masked in production
+    if (error instanceof Error) {
+        return env.NODE_ENV === 'production'
+            ? { name: 'Error', message: 'An unexpected error occurred.' }
+            : { name: error.name, message: error.message, stack: error.stack };
     }
 
-    if (!(error instanceof Error)) {
-        return env.NODE_ENV === "production" ? null : error;
-    }
-
-    if (env.NODE_ENV === "production") {
-        return {
-            name: "Error",
-            message: "An unexpected error occurred.",
-        };
-    }
-
-    return {
-        name: error.name,
-        message: error.message,
-        ...(error.stack ? { stack: error.stack } : {}),
-    };
+    // Codes, arrays and plain objects are what you pass deliberately: return as-is
+    return error;
 }
 
 export const successResponse = <T = unknown, M = unknown>(

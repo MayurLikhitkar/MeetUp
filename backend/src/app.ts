@@ -11,18 +11,23 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env.config.js';
 import { csrfProtection } from './middlewares/csrf.middleware.js';
 import errorHandler from './middlewares/errorHandler.js';
+import type { Payload } from './utils/jwt.js';
+import { allowedOrigins } from './config/cors.config.js';
 
 declare global {
     namespace Express {
         interface Request {
             id?: string;
+            user?: Payload;
         }
     }
 }
 
 const app: Application = express();
 
-const allowedOrigins = env.CORS_ORIGIN.split(',').map((o) => o.trim()).filter(Boolean);
+if (env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+}
 
 app.use((req: Request, res: Response, next: NextFunction) => {
     req.id = crypto.randomUUID();
@@ -34,7 +39,7 @@ app.use(helmet());
 app.use(
     cors({
         origin(origin, callback) {
-            if (!origin || allowedOrigins.includes(origin)) {
+            if (!origin || allowedOrigins.has(origin)) {
                 return callback(null, true);
             }
             return callback(new Error('Not allowed by CORS'));
@@ -43,10 +48,11 @@ app.use(
         allowedHeaders: ['Content-Type', 'X-Requested-With'],
     })
 );
-app.use(cookieParser(env.COOKIE_SECRET ?? env.JWT_REFRESH_SECRET));
+app.use(cookieParser());
 app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: true, limit: '20kb' }));
 
+// app.use('/api', apiLimiter);
 app.use('/api', csrfProtection);
 app.use('/api/auth', authRoutes);
 app.use('/api/meetings', meetingRoutes);

@@ -7,7 +7,7 @@ export interface IUser extends Document {
     password: string;
     avatar?: string;
     role: UserRole;
-    refreshToken?: string | null;
+    isActive: boolean;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -18,6 +18,7 @@ const userSchema = new Schema<IUser>(
             type: String,
             required: true,
             trim: true,
+            maxlength: 100
         },
         email: {
             type: String,
@@ -25,7 +26,7 @@ const userSchema = new Schema<IUser>(
             unique: true,
             lowercase: true,
             trim: true,
-            index: true,
+            maxlength: 254,
         },
         password: {
             type: String,
@@ -41,11 +42,7 @@ const userSchema = new Schema<IUser>(
             enum: USER_ROLES,
             default: 'user',
         },
-        refreshToken: {
-            type: String,
-            default: null,
-            select: false,
-        },
+        isActive: { type: Boolean, default: true },
     },
     {
         timestamps: true,

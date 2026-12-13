@@ -2,6 +2,11 @@ import 'dotenv/config';
 import { z } from 'zod';
 import logger from '../utils/logger.js';
 
+const secret = (name: string) =>
+    z.string().min(32, { error: `${name} must be at least 32 characters long` });
+
+
+
 const envSchema = z.object({
 
     NODE_ENV: z
@@ -49,11 +54,6 @@ const envSchema = z.object({
         .string()
         .default('6h'),
 
-    COOKIE_SECRET: z
-        .string()
-        .min(16, { error: 'COOKIE_SECRET must be at least 16 characters long' })
-        .optional(),
-
     CORS_ORIGIN: z
         .string()
         .min(1, { error: 'CORS_ORIGIN is required' })
@@ -66,6 +66,9 @@ const envSchema = z.object({
                     .every((u) => z.url().safeParse(u).success),
             { error: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs' }
         )
+}).refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {
+    error: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different',
+    path: ['JWT_REFRESH_SECRET'],
 });
 
 // parse() throws if validation fails — fails fast at startup

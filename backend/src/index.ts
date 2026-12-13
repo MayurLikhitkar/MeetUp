@@ -22,9 +22,13 @@ server.on('error', (err) => {
     process.exit(1);
 });
 
+let shuttingDown = false;
 
 function shutdown(signal: string): void {
+    if (shuttingDown) return;
+    shuttingDown = true;
     logger.info(`${signal} received, shutting down gracefully`);
+
     server.close(async () => {
         try {
             await mongoose.connection.close();
@@ -36,7 +40,9 @@ function shutdown(signal: string): void {
         }
     });
 
-    // Force-exit if close() hangs (e.g. open keep-alive sockets)
+    server.closeIdleConnections(); // Node 18.2+
+    // When you add Socket.IO, also call io.close() here
+
     setTimeout(() => {
         logger.error('Forced shutdown after timeout');
         process.exit(1);

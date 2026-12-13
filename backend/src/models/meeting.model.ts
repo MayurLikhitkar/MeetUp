@@ -59,13 +59,11 @@ const meetingSchema = new Schema<IMeeting>(
             unique: true,
             lowercase: true,
             trim: true,
-            index: true,
         },
         hostId: {
             type: Schema.Types.ObjectId,
             ref: 'User',
             required: true,
-            index: true,
         },
         status: {
             type: String,
@@ -103,6 +101,9 @@ const meetingSchema = new Schema<IMeeting>(
         timestamps: true,
     }
 );
+
+meetingSchema.index({ 'participants.user': 1, createdAt: -1 });
+meetingSchema.index({ hostId: 1, createdAt: -1 });
 
 const Meeting = mongoose.model<IMeeting>('Meeting', meetingSchema);
 

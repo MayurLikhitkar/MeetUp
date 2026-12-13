@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { type Request, type Response } from 'express';
 import mongoose from 'mongoose';
 import Meeting, { type IMeeting } from '../models/meeting.model.js';
-import type { MeetingStatus } from '../types/meeting.types.js';
+import type { IMeetingSettings, MeetingStatus } from '../types/meeting.types.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpStatus } from '../utils/constants.js';
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
@@ -13,24 +13,36 @@ import type {
     UpdateMeetingSettingsData,
 } from '../validations/meeting.validation.js';
 
-// Generates a random 3-4-3 letter code (e.g., "kpx-mvrq-tln")
-const generateMeetingCode = (): string => {
-    const alphabet = 'abcdefghijklmnopqrstuvwxyz';
-    const randomChars = (length: number) =>
-        Array.from(crypto.randomBytes(length))
-            .map((byte) => alphabet[byte % alphabet.length])
-            .join('');
+const isDuplicateKeyError = (error: unknown): boolean =>
+    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 
-    return `${randomChars(3)}-${randomChars(4)}-${randomChars(3)}`;
+// Generates a random 3-4-3 letter code (e.g., "kpx-mvrq-tln")
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
+const randomChars = (length: number): string =>
+    Array.from({ length }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join(''); // unbiased
+
+const generateMeetingCode = (): string => `${randomChars(3)}-${randomChars(4)}-${randomChars(3)}`;
+
+const MAX_CODE_ATTEMPTS = 5;
+
+
+type NewMeetingInput = Omit<Partial<IMeeting>, 'settings'> & {
+    settings?: Partial<IMeetingSettings>;
 };
 
-const createUniqueMeetingCode = async (): Promise<string> => {
-    for (let attempt = 0; attempt < 5; attempt++) {
-        const code = generateMeetingCode();
-        const exists = await Meeting.exists({ meetingCode: code });
-        if (!exists) return code;
+// Retries only when the unique index on meetingCode reports a collision
+const createWithUniqueCode = async (
+    build: (meetingCode: string) => NewMeetingInput,
+    attemptsLeft = MAX_CODE_ATTEMPTS
+): Promise<mongoose.HydratedDocument<IMeeting>> => {
+    try {
+        return await Meeting.create(build(generateMeetingCode()));
+    } catch (error) {
+        if (attemptsLeft > 1 && isDuplicateKeyError(error)) {
+            return createWithUniqueCode(build, attemptsLeft - 1);
+        }
+        throw error;
     }
-    throw new Error('Failed to generate a unique meeting code. Try again!');
 };
 
 // POST /api/meetings
@@ -39,23 +51,25 @@ export const createMeeting = asyncHandler(
         const userId = req.user!.userId;
         const { title, description, isInstant, scheduledStartTime, settings } = req.body;
 
-        const meetingCode = await createUniqueMeetingCode();
         const hostObjectId = new mongoose.Types.ObjectId(userId);
+        const now = new Date();
+        const status: MeetingStatus = isInstant ? 'ongoing' : 'scheduled';
 
-        const meeting = await Meeting.create({
-            title: title,
-            description: description,
+        const meeting = await createWithUniqueCode((meetingCode) => ({
+            title,
+            description,
             meetingCode,
             hostId: hostObjectId,
             isInstant,
-            status: isInstant ? 'ongoing' : 'scheduled',
+            status,
             scheduledStartTime: scheduledStartTime !== null ? new Date(scheduledStartTime) : null,
-            startedAt: isInstant ? new Date() : null,
+            startedAt: isInstant ? now : null,
             participants: isInstant
-                ? [{ user: hostObjectId, role: 'host', joinedAt: new Date() }]
+                ? [{ user: hostObjectId, role: 'host' as const, joinedAt: now, leftAt: null }]
                 : [],
             ...(settings ? { settings } : {}),
-        });
+        }));
+
 
         return res.status(HttpStatus.CREATED).json(
             successResponse('Meeting created successfully', meeting)
@@ -77,8 +91,9 @@ export const getMyMeetings = asyncHandler(async (_req: Request, res: Response) =
     }
 
     const meetings = await Meeting.find(filter)
-        .populate('hostId', 'name email avatar')
-        .sort({ createdAt: -1 });
+        .populate('hostId', 'name avatar') // no email
+        .sort({ createdAt: -1 })
+        .limit(50);
 
     return res.status(HttpStatus.OK).json(
         successResponse('Meetings fetched successfully', meetings)
@@ -197,31 +212,31 @@ export const joinMeeting = asyncHandler(async (req: Request, res: Response) => {
 // POST /api/meetings/:meetingCode/leave
 export const leaveMeeting = asyncHandler(async (req: Request, res: Response) => {
     const { meetingCode } = res.locals.params as MeetingCodeParam;
-    const userId = req.user!.userId;
 
-    const meeting = await Meeting.findOne({ meetingCode });
+    const userObjectId = new mongoose.Types.ObjectId(req.user!.userId);
+    const now = new Date();
 
-    if (!meeting) {
+    if (!(await Meeting.exists({ meetingCode }))) {
         return res.status(HttpStatus.NOT_FOUND).json(
             errorResponse('Meeting not found', 'No meeting exists with this code')
         );
     }
 
-    const participant = meeting.participants.find(
-        (p) => p.user.toString() === userId && !p.leftAt
+    const left = await Meeting.updateOne(
+        { meetingCode, participants: { $elemMatch: { user: userObjectId, leftAt: null } } },
+        { $set: { 'participants.$.leftAt': now } }
     );
 
-    if (participant) {
-        const now = new Date();
-        participant.leftAt = now;
-
-        const hasActiveParticipants = meeting.participants.some((p) => !p.leftAt);
-        if (!hasActiveParticipants && meeting.status === 'ongoing') {
-            meeting.status = 'ended';
-            meeting.endedAt = now;
-        }
-
-        await meeting.save();
+    if (left.modifiedCount === 1) {
+        // Matches only if nobody is still inside at this exact moment
+        await Meeting.updateOne(
+            {
+                meetingCode,
+                status: 'ongoing',
+                participants: { $not: { $elemMatch: { leftAt: null } } },
+            },
+            { $set: { status: 'ended', endedAt: now } }
+        );
     }
 
     return res.status(HttpStatus.OK).json(

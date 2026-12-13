@@ -77,11 +77,13 @@ const AuthProvider = ({ children }: { children: ReactNode }) => {
     );
 
     const logout = useCallback(async () => {
-        const response = await logoutUser();
-        if (response.success) {
+        try {
+            return await logoutUser();
+        } finally {
+            // Always clear local state, even if the request fails
+            localStorage.removeItem(STORAGE_KEYS.HUDDLE_NAME);
             setUser(null);
         }
-        return response;
     }, []);
 
     const value = useMemo(

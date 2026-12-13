@@ -1,51 +1,57 @@
-import { ACCESS_COOKIE_NAME, verifyAccessToken, type Payload } from '../utils/jwt.js';
+import { ACCESS_COOKIE_NAME, verifyAccessToken } from '../utils/jwt.js';
 import { HttpStatus } from '../utils/constants.js';
 import { errorResponse } from '../utils/responseHandler.js';
 import logger from '../utils/logger.js';
 import type { Response, Request, NextFunction } from 'express';
 import type { UserRole } from '../types/user.types.js';
-
-declare global {
-    namespace Express {
-        interface Request {
-            user?: Payload;
-        }
-    }
-}
+import jwt from 'jsonwebtoken';
 
 export const authenticate = async (
     request: Request,
     response: Response,
     next: NextFunction
 ) => {
-    const token = request.cookies?.[ACCESS_COOKIE_NAME];
+    const token: unknown = request.cookies?.[ACCESS_COOKIE_NAME];
 
-    if (!token) {
-        return response.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Authentication required', 'Access token cookie is missing')
+    if (typeof token !== 'string' || token.length === 0) {
+        response.status(HttpStatus.UNAUTHORIZED).json(
+            errorResponse('Authentication required', 'TOKEN_MISSING')
         );
+        return;
     }
 
     try {
         request.user = verifyAccessToken(token);
-        next();
     } catch (error) {
-        return response.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Access token expired or invalid', error)
+        const expired = error instanceof jwt.TokenExpiredError;
+
+        // Detail goes to logs only, never to the client
+        logger.warn(
+            `Authentication failed: ${error instanceof Error ? error.message : 'unknown error'}`
         );
+
+        response.status(HttpStatus.UNAUTHORIZED).json(
+            errorResponse(
+                expired ? 'Access token expired' : 'Invalid access token',
+                expired ? 'TOKEN_EXPIRED' : 'TOKEN_INVALID'
+            )
+        );
+        return;
     }
+
+    next();
 };
 
 export const authorize = (...allowedRoles: UserRole[]) => {
-    return (req: Request, res: Response, next: NextFunction) => {
-        if (!req.user) {
+    return (request: Request, response: Response, next: NextFunction) => {
+        if (!request.user) {
             logger.warn('Unauthorized: missing user payload');
-            return res.status(HttpStatus.UNAUTHORIZED).json(errorResponse('Unauthorized', 'Payload Not Found'));
+            return response.status(HttpStatus.UNAUTHORIZED).json(errorResponse('Unauthorized', 'Payload Not Found'));
         }
 
-        if (!allowedRoles.includes(req.user.role)) {
-            logger.warn(`Forbidden: role "${req.user.role}" not in [${allowedRoles.join(', ')}]`);
-            return res.status(HttpStatus.FORBIDDEN).json(errorResponse('Access denied', 'Role Not Recognized'));
+        if (!allowedRoles.includes(request.user.role)) {
+            logger.warn(`Forbidden: role "${request.user.role}" not in [${allowedRoles.join(', ')}]`);
+            return response.status(HttpStatus.FORBIDDEN).json(errorResponse('Access denied', 'Role Not Recognized'));
         }
 
         next();

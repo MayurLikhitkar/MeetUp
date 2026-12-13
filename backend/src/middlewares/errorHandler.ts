@@ -2,31 +2,54 @@ import type { NextFunction, Request, Response } from "express";
 import logger from "../utils/logger.js";
 import { HttpStatus } from "../utils/constants.js";
 import { errorResponse } from "../utils/responseHandler.js";
+import mongoose from "mongoose";
 
-const errorHandler = (err: unknown, req: Request, res: Response, _next: NextFunction) => {
-    const requestId = req.id;
+interface ResolvedError {
+    status: number;
+    message: string;
+    code: string;
+}
 
-    if (err instanceof Error) {
-        logger.error(`${req.method} ${req.originalUrl} — ${err.message}`, {
-            requestId,
-            method: req.method,
-            url: req.originalUrl,
-            stack: err.stack,
-        });
-    } else {
-        logger.error(`${req.method} ${req.originalUrl} — Unhandled error`, {
-            requestId,
-            error: err,
-            method: req.method,
-            url: req.originalUrl,
-        });
+const resolveError = (err: unknown): ResolvedError => {
+    if (err instanceof mongoose.Error.ValidationError) {
+        return { status: 400, message: 'Validation failed', code: 'VALIDATION_ERROR' };
+    }
+    if (err instanceof mongoose.Error.CastError) {
+        return { status: 400, message: 'Invalid identifier', code: 'INVALID_ID' };
+    }
+    // body-parser (express.json / urlencoded) errors carry a `type`
+    const type = typeof err === 'object' && err !== null ? (err as { type?: unknown }).type : undefined;
+    if (type === 'entity.parse.failed') {
+        return { status: 400, message: 'Malformed JSON body', code: 'INVALID_JSON' };
+    }
+    if (type === 'entity.too.large') {
+        return { status: 413, message: 'Request body too large', code: 'PAYLOAD_TOO_LARGE' };
+    }
+    return { status: HttpStatus.INTERNAL_SERVER_ERROR, message: 'Internal server error', code: 'INTERNAL_ERROR' };
+};
+
+const errorHandler = (err: unknown, req: Request, res: Response, next: NextFunction) => {
+
+    if (res.headersSent) {
+        next(err); // let Express close the connection
+        return;
     }
 
-    return res.status(HttpStatus.INTERNAL_SERVER_ERROR).json(
-        errorResponse("Internal server error", {
-            requestId,
-            timestamp: new Date().toISOString(),
-        })
+    const { status, message, code } = resolveError(err);
+
+    const meta = { requestId: req.id, method: req.method, url: req.originalUrl };
+
+    if (status >= 500) {
+        logger.error(`${req.method} ${req.originalUrl} — ${err instanceof Error ? err.message : 'Unhandled error'}`, {
+            ...meta,
+            ...(err instanceof Error ? { stack: err.stack } : { error: err }),
+        });
+    } else {
+        logger.warn(`${req.method} ${req.originalUrl} — ${message}`, meta);
+    }
+
+    res.status(status).json(
+        errorResponse(message, { code, requestId: req.id, timestamp: new Date().toISOString() })
     );
 };
 

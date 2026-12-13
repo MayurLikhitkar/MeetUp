@@ -12,55 +12,71 @@ interface RetryableRequestConfig extends InternalAxiosRequestConfig {
     _retry?: boolean;
 }
 
+const extractCode = (data?: ApiErrorResponse): string | undefined => {
+    const e: unknown = data?.error;
+    if (typeof e === 'string') return e;
+    if (typeof e === 'object' && e !== null && typeof (e as { code?: unknown }).code === 'string') {
+        return (e as { code: string }).code;
+    }
+    return undefined;
+};
 
-// Preserves status/data from the original Axios error instead of collapsing
-// everything into a bare Error with just a string message.
 export class ApiError extends Error {
     status?: number;
+    code?: string; // e.g. EMAIL_TAKEN, INVALID_CREDENTIALS
     data?: unknown;
 
-    constructor(message: string, status?: number, data?: unknown) {
+    constructor(message: string, status?: number, data?: unknown, code?: string) {
         super(message);
-        this.name = "ApiError";
+        this.name = 'ApiError';
         this.status = status;
         this.data = data;
+        this.code = code;
     }
 }
 
 const api: AxiosInstance = axios.create({
     baseURL: API_URL,
     withCredentials: true,
+    timeout: 15_000,
     headers: {
         "Content-Type": "application/json",
         "X-Requested-With": "fetch",
     },
 });
 
-let refreshPromise: Promise<boolean> | null = null;
+const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
+const isAuthEndpoint = (url: string): boolean => AUTH_ENDPOINTS.some((p) => url.includes(p));
 
-async function refreshSession(): Promise<boolean> {
-    refreshPromise ??= api
-        .post<AuthApiResponse<null>>("/auth/refresh")
-        .then((res) => res.data.success)
-        .catch(() => false)
-        .finally(() => {
-            refreshPromise = null;
-        });
-    return refreshPromise;
+type RefreshResult = 'ok' | 'expired' | 'failed';
+
+async function performRefresh(): Promise<RefreshResult> {
+    try {
+        const res = await api.post<AuthApiResponse<null>>('/auth/refresh');
+        return res.data.success ? 'ok' : 'expired';
+    } catch (error) {
+        // Only a 401 means the session is really gone; network errors / 5xx must not log the user out
+        return error instanceof ApiError && error.status === 401 ? 'expired' : 'failed';
+    }
 }
+
+// Web Locks serialize refreshes across tabs (cookies are shared, so the second tab
+// simply refreshes again with the new cookie instead of tripping reuse detection)
+const withRefreshLock = <T>(fn: () => Promise<T>): Promise<T> =>
+    'locks' in navigator ? navigator.locks.request('huddle-auth-refresh', fn) : fn();
+
+let refreshPromise: Promise<RefreshResult> | null = null;
+
+const refreshSession = (): Promise<RefreshResult> => {
+    refreshPromise ??= withRefreshLock(performRefresh).finally(() => {
+        refreshPromise = null;
+    });
+    return refreshPromise;
+};
 
 function handleSessionExpired(): void {
     window.dispatchEvent(new CustomEvent("auth:session-expired"));
 }
-
-api.interceptors.request.use(
-    (config: InternalAxiosRequestConfig): InternalAxiosRequestConfig => {
-        return config;
-    },
-    (error: AxiosError): Promise<never> => {
-        return Promise.reject(error);
-    }
-);
 
 api.interceptors.response.use(
     (response: AxiosResponse): AxiosResponse => {
@@ -69,20 +85,12 @@ api.interceptors.response.use(
     async (error: AxiosError<ApiErrorResponse>): Promise<unknown> => {
         const originalRequest = error.config as RetryableRequestConfig | undefined;
         const status = error.response?.status;
-        const requestUrl = originalRequest?.url ?? "";
 
-        const isAuthEndpoint =
-            requestUrl.includes("/auth/refresh") ||
-            requestUrl.includes("/auth/login") ||
-            requestUrl.includes("/auth/register");
-
-        if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint) {
+        if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint(originalRequest.url ?? '')) {
             originalRequest._retry = true;
-            const refreshed = await refreshSession();
-            if (refreshed) {
-                return api(originalRequest);
-            }
-            handleSessionExpired();
+            const result = await refreshSession();
+            if (result === 'ok') return api(originalRequest);
+            if (result === 'expired') handleSessionExpired();
         }
 
         const data = error.response?.data;
@@ -92,7 +100,7 @@ api.interceptors.response.use(
             error.message ||
             "Something went wrong";
 
-        throw new ApiError(message, status, data);
+        throw new ApiError(message, status, data, extractCode(data));
     }
 );
 
