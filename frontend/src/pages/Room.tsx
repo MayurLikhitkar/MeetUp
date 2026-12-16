@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
     FiCheck,
     FiChevronDown,
-    FiCopy,
     FiGrid,
     FiLink,
     FiMic,
@@ -26,11 +25,67 @@ import {
     updateMeetingSettingsRequest,
 } from "../services/meetingService";
 import useAuth from "../context/useAuth";
+import { useWebRTC } from "../hooks/useWebRTC";
 import { getHostId, type ChatMessage, type Meeting } from "../types/meeting";
 import toast from "react-hot-toast";
 
 const VIDEO_NAME =
     "absolute bottom-1.5 left-1.5 z-10 flex items-center gap-1.5 rounded-md bg-ink/70 p-1.5 text-[10px] font-bold xs:bottom-3 xs:left-3 xs:px-2.5 xs:py-1.5 xs:text-xs [&>svg]:text-xs";
+
+interface VideoTileProps {
+    stream: MediaStream | null;
+    name: string;
+    micOn: boolean;
+    cameraOn: boolean;
+    muted?: boolean;
+    isLocal?: boolean;
+    mirror?: boolean;
+}
+
+const VideoTile = ({
+    stream,
+    name,
+    micOn,
+    cameraOn,
+    muted = false,
+    isLocal = false,
+    mirror = false,
+}: VideoTileProps) => {
+    const videoRef = useRef<HTMLVideoElement | null>(null);
+
+    useEffect(() => {
+        const videoEl = videoRef.current;
+        if (!videoEl) return;
+        videoEl.srcObject = stream;
+    }, [stream]);
+
+    const showVideo = Boolean(stream && cameraOn);
+
+    return (
+        <div className="relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial from-grey-dark via-ink to-ink">
+            <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted={muted}
+                className={`h-full w-full object-cover ${mirror ? "-scale-x-100" : ""} ${showVideo ? "block" : "hidden"}`}
+            />
+            {!showVideo && (
+                <div className="flex flex-col items-center gap-3">
+                    <span className="grid size-12 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple text-2xl font-extrabold xs:size-22 xs:text-3xl">
+                        {name.charAt(0).toUpperCase()}
+                    </span>
+                    <small className="text-xs text-gray">
+                        {cameraOn ? "Camera on" : "Camera off"}
+                    </small>
+                </div>
+            )}
+            <span className={VIDEO_NAME}>
+                {isLocal ? `You (${name})` : name} {micOn ? <FiMic /> : <FiMicOff />}
+            </span>
+        </div>
+    );
+};
 
 function readRoomPreferences(code: string): { micOn?: boolean; cameraOn?: boolean } {
     try {
@@ -50,19 +105,36 @@ const Room = () => {
     const code = (paramCode || "DEMO-ROOM").toUpperCase();
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
+    const isDemo = code === "DEMO-ROOM";
     const isHost = meeting !== null && getHostId(meeting.hostId) === user?._id;
     const [name] = useState<string>(
         () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
     );
-    const [micOn, setMicOn] = useState<boolean>(() => {
-        const prefs = readRoomPreferences(code);
-        return typeof prefs.micOn === "boolean" ? prefs.micOn : true;
+    const [initialPrefs] = useState(() => readRoomPreferences(code));
+    const initialMicOn = typeof initialPrefs.micOn === "boolean" ? initialPrefs.micOn : true;
+    const initialCameraOn =
+        typeof initialPrefs.cameraOn === "boolean" ? initialPrefs.cameraOn : false;
+    const guestId = !user
+        ? localStorage.getItem(`${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${code}`) || undefined
+        : undefined;
+
+    const [demoMicOn, setDemoMicOn] = useState<boolean>(initialMicOn);
+    const [demoCameraOn, setDemoCameraOn] = useState<boolean>(initialCameraOn);
+    const [demoSharing, setDemoSharing] = useState(false);
+
+    const webrtc = useWebRTC({
+        meetingCode: code,
+        displayName: name,
+        isHost,
+        guestId,
+        initialMicOn,
+        initialCameraOn,
+        enabled: !isDemo && meeting !== null,
     });
-    const [cameraOn, setCameraOn] = useState<boolean>(() => {
-        const prefs = readRoomPreferences(code);
-        return typeof prefs.cameraOn === "boolean" ? prefs.cameraOn : false;
-    });
-    const [sharing, setSharing] = useState(false);
+
+    const micOn = isDemo ? demoMicOn : webrtc.micOn;
+    const cameraOn = isDemo ? demoCameraOn : webrtc.cameraOn;
+    const sharing = isDemo ? demoSharing : webrtc.isScreenSharing;
     const [panel, setPanel] = useState<"chat" | "people" | "info" | null>("chat");
     const [copied, setCopied] = useState(false);
     const [elapsed, setElapsed] = useState(0);
@@ -105,6 +177,17 @@ const Room = () => {
     }, [code, location, navigate, user]);
 
     useEffect(() => {
+        if (!webrtc.joinError) return;
+        const message =
+            webrtc.joinError === "GUEST_NOT_ALLOWED"
+                ? "Guest participants are not allowed in this meeting"
+                : webrtc.joinError === "MEETING_ENDED"
+                    ? "This meeting has ended"
+                    : "Could not join live meeting room";
+        toast.error(message);
+    }, [webrtc.joinError]);
+
+    useEffect(() => {
         const interval = setInterval(() => setElapsed((n) => n + 1), 1000);
         return () => clearInterval(interval);
     }, []);
@@ -112,13 +195,17 @@ const Room = () => {
     const time = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(
         elapsed % 60
     ).padStart(2, "0")}`;
-    const isDemo = code === "DEMO-ROOM";
-    const activeParticipantCount = isDemo
-        ? 4
-        : Math.max(
-            meeting?.participants?.filter((p) => !p.leftAt).length || 0,
-            1
-        );
+    const remoteEntries = Object.entries(webrtc.remoteStreams);
+    const liveTileCount = remoteEntries.length + 1;
+    const liveGridClass =
+        liveTileCount === 1
+            ? "grid-cols-1 grid-rows-1"
+            : liveTileCount === 2
+                ? "grid-cols-2 grid-rows-1"
+                : liveTileCount <= 4
+                    ? "grid-cols-2 grid-rows-2"
+                    : "grid-cols-3 auto-rows-fr";
+    const activeParticipantCount = isDemo ? 4 : webrtc.participants.length + 1;
     const title =
         meeting?.title || (isDemo ? "Team catch-up" : "Your meeting space");
 
@@ -187,6 +274,7 @@ const Room = () => {
             if (endForAll) {
                 const res = await endMeetingRequest(code);
                 if (res.success) {
+                    webrtc.leave();
                     toast.success(res.message || "Meeting ended");
                     await navigate(leaveTarget);
                 } else {
@@ -195,11 +283,9 @@ const Room = () => {
                 return;
             }
 
-            const guestId = !user
-                ? localStorage.getItem(`${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${code}`) || undefined
-                : undefined;
             const res = await leaveMeetingRequest(code, guestId);
             if (res.success) {
+                webrtc.leave();
                 await navigate(leaveTarget);
             } else {
                 toast.error(res.message || "Could not leave meeting");
@@ -275,7 +361,7 @@ const Room = () => {
                     </div>
 
                     <div
-                        className={`grid min-h-0 flex-1 grid-cols-2 gap-1.5 md:gap-2.5 ${isDemo ? "grid-rows-2" : "grid-rows-1"
+                        className={`grid min-h-0 flex-1 gap-1.5 md:gap-2.5 ${isDemo ? "grid-cols-2 grid-rows-2" : liveGridClass
                             }`}
                     >
                         {isDemo && (
@@ -313,40 +399,51 @@ const Room = () => {
                                         Maya Patel <FiMicOff />
                                     </span>
                                 </div>
+
+                                <div className="relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial from-grey-dark via-ink to-ink">
+                                    <div className="flex flex-col items-center gap-3">
+                                        <span className="grid size-12 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple text-2xl font-extrabold xs:size-22 xs:text-3xl">
+                                            {name.charAt(0).toUpperCase()}
+                                        </span>
+                                        <small className="text-xs text-gray">
+                                            {cameraOn ? "Camera on" : "Camera off"}
+                                        </small>
+                                    </div>
+                                    <span className={VIDEO_NAME}>
+                                        You ({name}) {micOn ? <FiMic /> : <FiMicOff />}
+                                    </span>
+                                </div>
                             </>
                         )}
 
                         {!isDemo && (
-                            <div className="flex flex-col items-center justify-center overflow-hidden gap-3 rounded-xl bg-grey-dark/50 p-5 text-center">
-                                <strong className="font-display text-lg">
-                                    It starts with you.
-                                </strong>
-                                <p className="max-w-52 text-xs leading-relaxed text-gray">
-                                    Share your meeting link to bring everyone together.
-                                </p>
-                                <Button
-                                    type="button"
-                                    variant="purple"
-                                    onClick={copyInviteLink}
-                                >
-                                    <FiCopy /> {copied ? "Link copied" : "Copy invite link"}
-                                </Button>
-                            </div>
-                        )}
+                            <>
+                                {remoteEntries.map(([socketId, stream]) => {
+                                    const remoteInfo = webrtc.participants.find(
+                                        (p) => p.socketId === socketId
+                                    );
+                                    return (
+                                        <VideoTile
+                                            key={socketId}
+                                            stream={stream}
+                                            name={remoteInfo?.displayName || "Participant"}
+                                            micOn={remoteInfo?.micOn ?? true}
+                                            cameraOn={remoteInfo?.cameraOn ?? true}
+                                        />
+                                    );
+                                })}
 
-                        <div className="relative grid min-h-0 min-w-0 place-items-center overflow-hidden rounded-xl bg-radial from-grey-dark via-ink to-ink">
-                            <div className="flex flex-col items-center gap-3">
-                                <span className="grid size-12 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple text-2xl font-extrabold xs:size-22 xs:text-3xl">
-                                    {name.charAt(0).toUpperCase()}
-                                </span>
-                                <small className="text-xs text-gray">
-                                    {cameraOn ? "Camera on" : "Camera off"}
-                                </small>
-                            </div>
-                            <span className={VIDEO_NAME}>
-                                You ({name}) {micOn ? <FiMic /> : <FiMicOff />}
-                            </span>
-                        </div>
+                                <VideoTile
+                                    stream={webrtc.localStream}
+                                    name={name}
+                                    micOn={micOn}
+                                    cameraOn={cameraOn || sharing}
+                                    muted
+                                    isLocal
+                                    mirror={!sharing}
+                                />
+                            </>
+                        )}
                     </div>
 
                     <div className="mt-2 flex h-7 items-center justify-between text-xs text-gray">
@@ -392,9 +489,17 @@ const Room = () => {
                 panel={panel}
                 isDemo={isDemo}
                 participantCount={activeParticipantCount}
-                onToggleMic={() => setMicOn(!micOn)}
-                onToggleCamera={() => setCameraOn(!cameraOn)}
-                onToggleSharing={() => setSharing(!sharing)}
+                onToggleMic={isDemo ? () => setDemoMicOn(!demoMicOn) : webrtc.toggleMic}
+                onToggleCamera={isDemo ? () => setDemoCameraOn(!demoCameraOn) : webrtc.toggleCamera}
+                onToggleSharing={
+                    isDemo
+                        ? () => setDemoSharing(!demoSharing)
+                        : () => {
+                            void webrtc.toggleScreenShare().catch(() => {
+                                toast.error("Could not start screen sharing");
+                            });
+                        }
+                }
                 onOpenLeaveModal={() => setShowLeave(true)}
                 onTogglePanel={(targetPanel) =>
                     setPanel(panel === targetPanel ? null : targetPanel)

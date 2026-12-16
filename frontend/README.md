@@ -14,6 +14,16 @@ The React Compiler is enabled on this template. See [this documentation](https:/
 Note: This will impact Vite dev & build performances.
 You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
 
+## WebRTC & TURN Configuration
+
+STUN alone (`stun:stun.l.google.com:19302`) will work for same-network and `localhost` testing, but it will fail for most real users behind symmetric NATs or restrictive firewalls.
+
+For a quick development TURN server, either:
+- Run `coturn` locally, or
+- Use a managed provider's free tier (such as Metered.ca, Twilio NTS, or Cloudflare Calls).
+
+Paste the generated credentials into `frontend/.env` using the variables in [.env.example](./.env.example) (`VITE_TURN_URL`, `VITE_TURN_USERNAME`, `VITE_TURN_CREDENTIAL`).
+
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:

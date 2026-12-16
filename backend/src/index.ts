@@ -4,8 +4,10 @@ import logger from './utils/logger.js';
 import connectDB from './config/db.config.js';
 import app from "./app.js";
 import mongoose from "mongoose";
+import { initSocket, type AppServer } from './utils/socket.js';
 
 const server = http.createServer(app);
+let io: AppServer | undefined;
 
 process.on('unhandledRejection', (reason) => {
     logger.error('Unhandled promise rejection', { reason });
@@ -24,29 +26,32 @@ server.on('error', (err) => {
 
 let shuttingDown = false;
 
-function shutdown(signal: string): void {
+async function shutdown(signal: string): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`${signal} received, shutting down gracefully`);
-
-    server.close(async () => {
-        try {
-            await mongoose.connection.close();
-            logger.info('HTTP server and MongoDB connection closed');
-            process.exit(0);
-        } catch (error) {
-            logger.error('Error during shutdown', { error });
-            process.exit(1);
-        }
-    });
-
-    server.closeIdleConnections(); // Node 18.2+
-    // When you add Socket.IO, also call io.close() here
 
     setTimeout(() => {
         logger.error('Forced shutdown after timeout');
         process.exit(1);
     }, 10_000).unref();
+
+    try {
+        const closeServer = io
+            ? io.close()
+            : new Promise<void>((resolve, reject) => {
+                server.close((err) => (err ? reject(err) : resolve()));
+            });
+
+        server.closeIdleConnections(); // Node 18.2+
+        await closeServer;
+        await mongoose.connection.close();
+        logger.info('HTTP server and MongoDB connection closed');
+        process.exit(0);
+    } catch (error) {
+        logger.error('Error during shutdown', { error });
+        process.exit(1);
+    }
 }
 
 
@@ -57,6 +62,7 @@ process.on('SIGINT', () => shutdown('SIGINT'));
 // Start server
 try {
     await connectDB();
+    io = initSocket(server);
 
     server.listen(env.PORT, () => {
         logger.info(`Server running on port ${env.PORT}`);

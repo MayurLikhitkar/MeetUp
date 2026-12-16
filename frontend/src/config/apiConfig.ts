@@ -48,7 +48,7 @@ const api: AxiosInstance = axios.create({
 const AUTH_ENDPOINTS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout'];
 const isAuthEndpoint = (url: string): boolean => AUTH_ENDPOINTS.some((p) => url.includes(p));
 
-type RefreshResult = 'ok' | 'expired' | 'failed';
+export type RefreshResult = 'ok' | 'expired' | 'failed';
 
 async function performRefresh(): Promise<RefreshResult> {
     try {
@@ -67,7 +67,7 @@ const withRefreshLock = <T>(fn: () => Promise<T>): Promise<T> =>
 
 let refreshPromise: Promise<RefreshResult> | null = null;
 
-const refreshSession = (): Promise<RefreshResult> => {
+export const refreshSession = (): Promise<RefreshResult> => {
     refreshPromise ??= withRefreshLock(performRefresh).finally(() => {
         refreshPromise = null;
     });
