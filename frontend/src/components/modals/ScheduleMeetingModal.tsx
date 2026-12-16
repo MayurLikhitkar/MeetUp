@@ -18,6 +18,7 @@ const scheduleSchema = z
             .min(1, "Choose a date")
             .refine((v) => !Number.isNaN(Date.parse(v)), "Choose a valid date"),
         time: z.string().min(1, "Choose a time"),
+        guestParticipantsAllowed: z.boolean(),
     })
     .refine(
         (v) => new Date(`${v.date}T${v.time}`).getTime() > Date.now(),
@@ -29,6 +30,7 @@ export type ScheduleFormFields = z.infer<typeof scheduleSchema>;
 interface ScheduleMeetingModalProps {
     isOpen: boolean;
     isSubmitting: boolean;
+    defaultGuestParticipantsAllowed?: boolean;
     onClose: () => void;
     onSubmit: (values: ScheduleFormFields) => void;
 }
@@ -36,6 +38,7 @@ interface ScheduleMeetingModalProps {
 const ScheduleMeetingModal = ({
     isOpen,
     isSubmitting,
+    defaultGuestParticipantsAllowed = true,
     onClose,
     onSubmit,
 }: ScheduleMeetingModalProps) => {
@@ -51,6 +54,7 @@ const ScheduleMeetingModal = ({
             description: "",
             date: new Date().toISOString().split("T")[0],
             time: "",
+            guestParticipantsAllowed: defaultGuestParticipantsAllowed,
         },
     });
 
@@ -115,6 +119,29 @@ const ScheduleMeetingModal = ({
                     </div>
                 </div>
 
+                <label
+                    htmlFor="schedule-guest-allowed"
+                    className="mt-2 flex cursor-pointer items-center justify-between rounded-lg border border-cream-dark bg-cream-light px-3.5 py-3"
+                >
+                    <span>
+                        <strong className="block text-xs text-ink">
+                            Allow guest participants
+                        </strong>
+                        <small className="mt-0.5 block text-[11px] text-grey-light">
+                            Guests can join using the link without signing in
+                        </small>
+                    </span>
+                    <span className="relative">
+                        <Input
+                            id="schedule-guest-allowed"
+                            type="checkbox"
+                            {...register("guestParticipantsAllowed")}
+                            className="peer absolute right-0 z-10 h-5 w-8 cursor-pointer opacity-0"
+                        />
+                        <span className="relative block h-5 w-8 rounded-full bg-gray transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:bg-purple peer-checked:after:translate-x-3" />
+                    </span>
+                </label>
+
                 <Button
                     type="submit"
                     variant="purple"
@@ -127,6 +154,6 @@ const ScheduleMeetingModal = ({
             </form>
         </Modal>
     );
-}
+};
 
 export default ScheduleMeetingModal;

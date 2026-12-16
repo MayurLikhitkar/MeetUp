@@ -12,6 +12,7 @@ export const DEMO_MEETING: Meeting = {
     startedAt: new Date(),
     endedAt: null,
     participants: [],
+    guestParticipantsAllowed: true,
     createdAt: new Date(),
     updatedAt: new Date(),
     settings: {
@@ -21,6 +22,8 @@ export const DEMO_MEETING: Meeting = {
         muteOnEntry: false,
     },
 };
+
+export const DEFAULT_GUEST_PARTICIPANTS_ALLOWED = true;
 
 export const DEFAULT_MEETING_SETUP = {
     waitingRoom: false,
@@ -32,4 +35,5 @@ export const DEFAULT_MEETING_SETUP = {
 export const STORAGE_KEYS = {
     HUDDLE_NAME: "huddle-name",
     HUDDLE_PREFERENCES_PREFIX: "huddle-preferences-",
+    HUDDLE_GUEST_ID_PREFIX: "huddle-guest-",
 } as const;

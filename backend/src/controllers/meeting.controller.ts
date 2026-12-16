@@ -8,13 +8,13 @@ import { HttpStatus } from '../utils/constants.js';
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
 import type {
     CreateMeetingData,
+    JoinMeetingData,
+    LeaveMeetingData,
     ListMeetingsQuery,
     MeetingCodeParam,
-    UpdateMeetingSettingsData,
+    UpdateMeetingData,
 } from '../validations/meeting.validation.js';
-
-const isDuplicateKeyError = (error: unknown): boolean =>
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
+import { isDuplicateKeyError } from '../utils/mongooseErrors.js';
 
 // Generates a random 3-4-3 letter code (e.g., "kpx-mvrq-tln")
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
@@ -24,7 +24,6 @@ const randomChars = (length: number): string =>
 const generateMeetingCode = (): string => `${randomChars(3)}-${randomChars(4)}-${randomChars(3)}`;
 
 const MAX_CODE_ATTEMPTS = 5;
-
 
 type NewMeetingInput = Omit<Partial<IMeeting>, 'settings'> & {
     settings?: Partial<IMeetingSettings>;
@@ -49,7 +48,14 @@ const createWithUniqueCode = async (
 export const createMeeting = asyncHandler(
     async (req: Request<{}, {}, CreateMeetingData>, res: Response) => {
         const userId = req.user!.userId;
-        const { title, description, isInstant, scheduledStartTime, settings } = req.body;
+        const {
+            title,
+            description,
+            isInstant,
+            scheduledStartTime,
+            guestParticipantsAllowed,
+            settings,
+        } = req.body;
 
         const hostObjectId = new mongoose.Types.ObjectId(userId);
         const now = new Date();
@@ -67,9 +73,9 @@ export const createMeeting = asyncHandler(
             participants: isInstant
                 ? [{ user: hostObjectId, role: 'host' as const, joinedAt: now, leftAt: null }]
                 : [],
+            ...(guestParticipantsAllowed !== undefined ? { guestParticipantsAllowed } : {}),
             ...(settings ? { settings } : {}),
         }));
-
 
         return res.status(HttpStatus.CREATED).json(
             successResponse('Meeting created successfully', meeting)
@@ -101,16 +107,27 @@ export const getMyMeetings = asyncHandler(async (_req: Request, res: Response) =
 });
 
 // GET /api/meetings/:meetingCode
-export const getMeetingByCode = asyncHandler(async (_req: Request, res: Response) => {
+export const getMeetingByCode = asyncHandler(async (req: Request, res: Response) => {
     const { meetingCode } = res.locals.params as MeetingCodeParam;
+    const isAuthenticated = Boolean(req.user);
+    const userSelect = isAuthenticated ? 'name email avatar' : 'name avatar';
 
     const meeting = await Meeting.findOne({ meetingCode })
-        .populate('hostId', 'name email avatar')
-        .populate('participants.user', 'name email avatar');
+        .populate('hostId', userSelect)
+        .populate('participants.user', userSelect);
 
     if (!meeting) {
         return res.status(HttpStatus.NOT_FOUND).json(
             errorResponse('Meeting not found', 'No meeting exists with this code')
+        );
+    }
+
+    if (!isAuthenticated && !meeting.guestParticipantsAllowed) {
+        return res.status(HttpStatus.FORBIDDEN).json(
+            errorResponse(
+                'Guest participants are not allowed in this meeting',
+                'Please log in to access this meeting'
+            )
         );
     }
 
@@ -120,136 +137,221 @@ export const getMeetingByCode = asyncHandler(async (_req: Request, res: Response
 });
 
 // POST /api/meetings/:meetingCode/join
-export const joinMeeting = asyncHandler(async (req: Request, res: Response) => {
-    const { meetingCode } = res.locals.params as MeetingCodeParam;
-    const userId = req.user!.userId;
-    const userObjectId = new mongoose.Types.ObjectId(userId);
-    const now = new Date();
+export const joinMeeting = asyncHandler(
+    async (req: Request<{}, {}, JoinMeetingData>, res: Response) => {
+        const { meetingCode } = res.locals.params as MeetingCodeParam;
+        const userId = req.user?.userId;
+        const now = new Date();
 
-    const existing = await Meeting.findOne({ meetingCode }).select('status hostId');
-
-    if (!existing) {
-        return res.status(HttpStatus.NOT_FOUND).json(
-            errorResponse('Meeting not found', 'No meeting exists with this code')
+        const existing = await Meeting.findOne({ meetingCode }).select(
+            'status hostId guestParticipantsAllowed'
         );
-    }
 
-    if (existing.status === 'ended' || existing.status === 'cancelled') {
-        return res.status(HttpStatus.BAD_REQUEST).json(
-            errorResponse('Meeting unavailable', `This meeting has already ${existing.status}`)
-        );
-    }
-
-    const isHost = existing.hostId.toString() === userId;
-
-    if (existing.status === 'scheduled' && !isHost) {
-        return res.status(HttpStatus.FORBIDDEN).json(
-            errorResponse('Meeting has not started', 'Waiting for the host to start the meeting')
-        );
-    }
-
-    const allowedStatuses: MeetingStatus[] = isHost ? ['ongoing', 'scheduled'] : ['ongoing'];
-    const hostStartUpdate: Partial<Pick<IMeeting, 'status' | 'startedAt'>> =
-        isHost && existing.status === 'scheduled'
-            ? { status: 'ongoing', startedAt: now }
-            : {};
-
-    let meeting = await Meeting.findOneAndUpdate(
-        {
-            meetingCode,
-            status: { $in: allowedStatuses },
-            'participants.user': { $ne: userObjectId },
-        },
-        {
-            $push: {
-                participants: {
-                    user: userObjectId,
-                    role: isHost ? 'host' : 'participant',
-                    joinedAt: now,
-                    leftAt: null,
-                },
-            },
-            ...(Object.keys(hostStartUpdate).length > 0 ? { $set: hostStartUpdate } : {}),
-        },
-        { new: true }
-    );
-
-    meeting ??= await Meeting.findOneAndUpdate(
-        {
-            meetingCode,
-            status: { $in: allowedStatuses },
-            'participants.user': userObjectId,
-        },
-        {
-            $set: {
-                'participants.$[p].joinedAt': now,
-                'participants.$[p].leftAt': null,
-                ...hostStartUpdate,
-            },
-        },
-        {
-            arrayFilters: [{ 'p.user': userObjectId }],
-            new: true,
+        if (!existing) {
+            return res.status(HttpStatus.NOT_FOUND).json(
+                errorResponse('Meeting not found', 'No meeting exists with this code')
+            );
         }
-    );
 
-    if (!meeting) {
-        return res.status(HttpStatus.CONFLICT).json(
-            errorResponse('Meeting unavailable', 'Unable to join meeting in its current state')
-        );
-    }
+        if (existing.status === 'ended' || existing.status === 'cancelled') {
+            return res.status(HttpStatus.BAD_REQUEST).json(
+                errorResponse('Meeting unavailable', `This meeting has already ${existing.status}`)
+            );
+        }
 
-    await meeting.populate([
-        { path: 'hostId', select: 'name email avatar' },
-        { path: 'participants.user', select: 'name email avatar' },
-    ]);
+        const isHost = Boolean(userId && existing.hostId.toString() === userId);
 
-    return res.status(HttpStatus.OK).json(
-        successResponse('Joined meeting successfully', meeting)
-    );
-});
+        if (!userId && !existing.guestParticipantsAllowed) {
+            return res.status(HttpStatus.FORBIDDEN).json(
+                errorResponse(
+                    'Guest participants are not allowed in this meeting',
+                    'Only signed-in users can join this meeting'
+                )
+            );
+        }
 
-// POST /api/meetings/:meetingCode/leave
-export const leaveMeeting = asyncHandler(async (req: Request, res: Response) => {
-    const { meetingCode } = res.locals.params as MeetingCodeParam;
+        if (existing.status === 'scheduled' && !isHost) {
+            return res.status(HttpStatus.FORBIDDEN).json(
+                errorResponse('Meeting has not started', 'Waiting for the host to start the meeting')
+            );
+        }
 
-    const userObjectId = new mongoose.Types.ObjectId(req.user!.userId);
-    const now = new Date();
+        if (!userId) {
+            const guestId = req.body?.guestId?.trim() || crypto.randomUUID();
+            const guestName = req.body?.guestName?.trim() || 'Guest';
 
-    if (!(await Meeting.exists({ meetingCode }))) {
-        return res.status(HttpStatus.NOT_FOUND).json(
-            errorResponse('Meeting not found', 'No meeting exists with this code')
-        );
-    }
+            let meeting = await Meeting.findOneAndUpdate(
+                {
+                    meetingCode,
+                    status: 'ongoing',
+                    guestParticipantsAllowed: true,
+                    'participants.guestId': { $ne: guestId },
+                },
+                {
+                    $push: {
+                        participants: {
+                            user: null,
+                            guestId,
+                            guestName,
+                            role: 'guest' as const,
+                            joinedAt: now,
+                            leftAt: null,
+                        },
+                    },
+                },
+                { new: true }
+            );
 
-    const left = await Meeting.updateOne(
-        { meetingCode, participants: { $elemMatch: { user: userObjectId, leftAt: null } } },
-        { $set: { 'participants.$.leftAt': now } }
-    );
+            meeting ??= await Meeting.findOneAndUpdate(
+                {
+                    meetingCode,
+                    status: 'ongoing',
+                    guestParticipantsAllowed: true,
+                    'participants.guestId': guestId,
+                },
+                {
+                    $set: {
+                        'participants.$[p].guestName': guestName,
+                        'participants.$[p].joinedAt': now,
+                        'participants.$[p].leftAt': null,
+                    },
+                },
+                {
+                    arrayFilters: [{ 'p.guestId': guestId }],
+                    new: true,
+                }
+            );
 
-    if (left.modifiedCount === 1) {
-        // Matches only if nobody is still inside at this exact moment
-        await Meeting.updateOne(
+            if (!meeting) {
+                return res.status(HttpStatus.CONFLICT).json(
+                    errorResponse('Meeting unavailable', 'Unable to join meeting in its current state')
+                );
+            }
+
+            await meeting.populate([
+                { path: 'hostId', select: 'name avatar' },
+                { path: 'participants.user', select: 'name avatar' },
+            ]);
+
+            return res.status(HttpStatus.OK).json(
+                successResponse('Joined meeting successfully', meeting, { guestId })
+            );
+        }
+
+        const userObjectId = new mongoose.Types.ObjectId(userId);
+        const allowedStatuses: MeetingStatus[] = isHost ? ['ongoing', 'scheduled'] : ['ongoing'];
+        const hostStartUpdate: Partial<Pick<IMeeting, 'status' | 'startedAt'>> =
+            isHost && existing.status === 'scheduled'
+                ? { status: 'ongoing', startedAt: now }
+                : {};
+
+        let meeting = await Meeting.findOneAndUpdate(
             {
                 meetingCode,
-                status: 'ongoing',
-                participants: { $not: { $elemMatch: { leftAt: null } } },
+                status: { $in: allowedStatuses },
+                'participants.user': { $ne: userObjectId },
             },
-            { $set: { status: 'ended', endedAt: now } }
+            {
+                $push: {
+                    participants: {
+                        user: userObjectId,
+                        role: isHost ? 'host' : 'participant',
+                        joinedAt: now,
+                        leftAt: null,
+                    },
+                },
+                ...(Object.keys(hostStartUpdate).length > 0 ? { $set: hostStartUpdate } : {}),
+            },
+            { new: true }
+        );
+
+        meeting ??= await Meeting.findOneAndUpdate(
+            {
+                meetingCode,
+                status: { $in: allowedStatuses },
+                'participants.user': userObjectId,
+            },
+            {
+                $set: {
+                    'participants.$[p].joinedAt': now,
+                    'participants.$[p].leftAt': null,
+                    ...hostStartUpdate,
+                },
+            },
+            {
+                arrayFilters: [{ 'p.user': userObjectId }],
+                new: true,
+            }
+        );
+
+        if (!meeting) {
+            return res.status(HttpStatus.CONFLICT).json(
+                errorResponse('Meeting unavailable', 'Unable to join meeting in its current state')
+            );
+        }
+
+        await meeting.populate([
+            { path: 'hostId', select: 'name email avatar' },
+            { path: 'participants.user', select: 'name email avatar' },
+        ]);
+
+        return res.status(HttpStatus.OK).json(
+            successResponse('Joined meeting successfully', meeting)
         );
     }
+);
 
-    return res.status(HttpStatus.OK).json(
-        successResponse('Left meeting successfully')
-    );
-});
+// POST /api/meetings/:meetingCode/leave
+export const leaveMeeting = asyncHandler(
+    async (req: Request<{}, {}, LeaveMeetingData>, res: Response) => {
+        const { meetingCode } = res.locals.params as MeetingCodeParam;
+        const userId = req.user?.userId;
+        const guestId = req.body?.guestId?.trim();
+        const now = new Date();
+
+        if (!(await Meeting.exists({ meetingCode }))) {
+            return res.status(HttpStatus.NOT_FOUND).json(
+                errorResponse('Meeting not found', 'No meeting exists with this code')
+            );
+        }
+
+        const participantMatch = userId
+            ? { user: new mongoose.Types.ObjectId(userId), leftAt: null }
+            : guestId
+                ? { guestId, leftAt: null }
+                : null;
+
+        if (participantMatch) {
+            const left = await Meeting.updateOne(
+                { meetingCode, participants: { $elemMatch: participantMatch } },
+                { $set: { 'participants.$.leftAt': now } }
+            );
+
+            if (left.modifiedCount === 1) {
+                // Matches only if nobody is still inside at this exact moment
+                await Meeting.updateOne(
+                    {
+                        meetingCode,
+                        status: 'ongoing',
+                        participants: { $not: { $elemMatch: { leftAt: null } } },
+                    },
+                    { $set: { status: 'ended', endedAt: now } }
+                );
+            }
+        }
+
+        return res.status(HttpStatus.OK).json(
+            successResponse('Left meeting successfully')
+        );
+    }
+);
 
 // PATCH /api/meetings/:meetingCode/settings
 export const updateMeetingSettings = asyncHandler(
-    async (req: Request<{}, {}, UpdateMeetingSettingsData>, res: Response) => {
+    async (req: Request<{}, {}, UpdateMeetingData>, res: Response) => {
         const { meetingCode } = res.locals.params as MeetingCodeParam;
         const userId = req.user!.userId;
-        const { title, description, settings } = req.body;
+        const { title, description, guestParticipantsAllowed, settings } = req.body;
 
         const meeting = await Meeting.findOne({ meetingCode });
 
@@ -267,6 +369,9 @@ export const updateMeetingSettings = asyncHandler(
 
         if (title !== undefined) meeting.title = title;
         if (description !== undefined) meeting.description = description;
+        if (guestParticipantsAllowed !== undefined) {
+            meeting.guestParticipantsAllowed = guestParticipantsAllowed;
+        }
         if (settings) {
             meeting.settings = {
                 ...meeting.settings,
@@ -275,6 +380,11 @@ export const updateMeetingSettings = asyncHandler(
         }
 
         await meeting.save();
+
+        await meeting.populate([
+            { path: 'hostId', select: 'name email avatar' },
+            { path: 'participants.user', select: 'name email avatar' },
+        ]);
 
         return res.status(HttpStatus.OK).json(
             successResponse('Meeting settings updated', meeting)

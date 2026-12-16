@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -9,6 +9,7 @@ import {
     FiCheck,
     FiCopy,
     FiHeadphones,
+    FiLock,
     FiMic,
     FiMicOff,
     FiShield,
@@ -16,11 +17,12 @@ import {
     FiVideoOff,
 } from "react-icons/fi";
 import Logo from "../components/common/Logo";
-import type { Meeting } from "../types/meeting";
+import { type Meeting } from "../types/meeting";
 import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
 import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 import { STORAGE_KEYS } from "../utils/constants";
+import { ApiError } from "../config/apiConfig";
 import { fetchMeetingByCode, joinMeetingRequest } from "../services/meetingService";
 import useAuth from "../context/useAuth";
 import toast from "react-hot-toast";
@@ -39,12 +41,13 @@ const TOGGLE =
 
 const Lobby = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { code: paramCode } = useParams();
     const { user } = useAuth();
     const code = (paramCode || "DEMO-ROOM").toUpperCase();
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
-    const isHost = meeting !== null && meeting.hostId === user?.id;
+    const [guestRestricted, setGuestRestricted] = useState(false);
     const [loading, setLoading] = useState(true);
     const [joining, setJoining] = useState(false);
     const [micOn, setMicOn] = useState(true);
@@ -66,7 +69,7 @@ const Lobby = () => {
     const avatarInitial = (watchedName.trim() || "Y").charAt(0).toUpperCase();
 
     useEffect(() => {
-        setValue("name", localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "");
+        setValue("name", localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || user?.name || "");
         if (code === "DEMO-ROOM") {
             setLoading(false);
             return;
@@ -78,12 +81,16 @@ const Lobby = () => {
             .then((res) => {
                 if (!ignore && res?.success && res.data) {
                     setMeeting(res.data);
+                    setGuestRestricted(!user && !res.data.guestParticipantsAllowed);
                 }
             })
-            .catch(() => {
-                if (!ignore) {
-                    toast.error("Could not load meeting details");
+            .catch((error) => {
+                if (ignore) return;
+                if (error instanceof ApiError && error.status === 403) {
+                    setGuestRestricted(true);
+                    return;
                 }
+                toast.error("Could not load meeting details");
             })
             .finally(() => {
                 if (!ignore) setLoading(false);
@@ -92,7 +99,7 @@ const Lobby = () => {
         return () => {
             ignore = true;
         };
-    }, [code, setValue]);
+    }, [code, setValue, user]);
 
     const title =
         meeting?.title ||
@@ -112,13 +119,24 @@ const Lobby = () => {
 
         setJoining(true);
         try {
-            const res = await joinMeetingRequest(code);
+            const guestStorageKey = `${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${code}`;
+            const existingGuestId = !user ? localStorage.getItem(guestStorageKey) || undefined : undefined;
+            const res = await joinMeetingRequest(
+                code,
+                !user ? { guestName: name.trim(), guestId: existingGuestId } : undefined
+            );
             if (res.success) {
+                if (!user && res.meta?.guestId) {
+                    localStorage.setItem(guestStorageKey, res.meta.guestId);
+                }
                 await navigate(`/room/${encodeURIComponent(code)}`);
             } else {
                 toast.error(res.message || "Could not join meeting");
             }
         } catch (error) {
+            if (error instanceof ApiError && error.status === 403 && !user) {
+                setGuestRestricted(true);
+            }
             toast.error(error instanceof Error ? error.message : "Could not join meeting");
         } finally {
             setJoining(false);
@@ -148,10 +166,10 @@ const Lobby = () => {
             >
                 <Logo />
                 <Link
-                    to="/dashboard"
+                    to={user ? "/dashboard" : "/"}
                     className="flex items-center gap-2 text-xs font-bold text-grey transition-colors hover:text-purple"
                 >
-                    <FiArrowLeft /> Back to dashboard
+                    <FiArrowLeft /> {user ? "Back to dashboard" : "Back to home"}
                 </Link>
             </header>
 
@@ -273,30 +291,52 @@ const Lobby = () => {
                             </Button>
                         </div>
 
-                        <form onSubmit={handleSubmit(enter)}>
-                            <label
-                                htmlFor="lobby-name"
-                                className="mb-2 block text-xs font-extrabold text-ink"
-                            >
-                                What should we call you?
-                            </label>
-                            <Input
-                                id="lobby-name"
-                                placeholder="Enter your name"
-                                autoComplete="name"
-                                disabled={joining}
-                                {...register("name")}
-                            />
-                            <span className={FORM_ERROR}>{errors.name?.message}</span>
-                            <Button
-                                type="submit"
-                                variant="purple"
-                                disabled={joining}
-                                className="mt-3 flex min-h-12 w-full"
-                            >
-                                {joining ? "Joining..." : "Join meeting"} <FiArrowRight />
-                            </Button>
-                        </form>
+                        {guestRestricted && !user ? (
+                            <div className="rounded-xl border border-cream-dark bg-cream-light p-4 text-center">
+                                <span className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-lilac text-purple">
+                                    <FiLock />
+                                </span>
+                                <strong className="block text-sm text-ink">
+                                    Sign-in required
+                                </strong>
+                                <p className="mb-4 mt-1.5 text-xs leading-relaxed text-grey">
+                                    Guest participants are not allowed in this meeting. Log in to continue.
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="purple"
+                                    onClick={() => navigate("/login", { state: { from: location } })}
+                                    className="flex min-h-11 w-full"
+                                >
+                                    Log in to join <FiArrowRight />
+                                </Button>
+                            </div>
+                        ) : (
+                            <form onSubmit={handleSubmit(enter)}>
+                                <label
+                                    htmlFor="lobby-name"
+                                    className="mb-2 block text-xs font-extrabold text-ink"
+                                >
+                                    What should we call you?
+                                </label>
+                                <Input
+                                    id="lobby-name"
+                                    placeholder="Enter your name"
+                                    autoComplete="name"
+                                    disabled={joining}
+                                    {...register("name")}
+                                />
+                                <span className={FORM_ERROR}>{errors.name?.message}</span>
+                                <Button
+                                    type="submit"
+                                    variant="purple"
+                                    disabled={joining}
+                                    className="mt-3 flex min-h-12 w-full"
+                                >
+                                    {joining ? "Joining..." : "Join meeting"} <FiArrowRight />
+                                </Button>
+                            </form>
+                        )}
 
                         <div className="mt-5 border-t border-cream-dark pt-4 text-center text-[11px] text-grey-light">
                             <span className="mr-1.5 inline-block size-1.5 rounded-full bg-success-light" />{" "}

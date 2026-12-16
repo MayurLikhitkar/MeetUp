@@ -29,6 +29,7 @@ export const createMeetingSchema = z
             .nullable()
             .optional()
             .transform((val) => val ?? null),
+        guestParticipantsAllowed: z.boolean().optional(),
         settings: meetingSettingsSchema,
     })
     .superRefine((data, ctx) => {
@@ -69,9 +70,30 @@ export const meetingCodeParamSchema = z.object({
         .regex(/^[a-z]{3}-[a-z]{4}-[a-z]{3}$/, 'Invalid meeting code format (expected xxx-xxxx-xxx)'),
 });
 
-export const updateMeetingSettingsSchema = z.object({
+export const joinMeetingSchema = z
+    .object({
+        guestName: z
+            .string()
+            .trim()
+            .min(2, 'Guest name must be at least 2 characters')
+            .max(100, 'Guest name cannot exceed 100 characters')
+            .optional(),
+        guestId: z.string().trim().max(100).optional(),
+    })
+    .optional()
+    .default({});
+
+export const leaveMeetingSchema = z
+    .object({
+        guestId: z.string().trim().max(100).optional(),
+    })
+    .optional()
+    .default({});
+
+export const updateMeetingSchema = z.object({
     title: z.string().trim().min(3).max(100).optional(),
     description: z.string().trim().max(500).optional(),
+    guestParticipantsAllowed: z.boolean().optional(),
     settings: meetingSettingsSchema,
 });
 
@@ -81,5 +103,7 @@ export const listMeetingsQuerySchema = z.object({
 
 export type CreateMeetingData = z.infer<typeof createMeetingSchema>;
 export type MeetingCodeParam = z.infer<typeof meetingCodeParamSchema>;
-export type UpdateMeetingSettingsData = z.infer<typeof updateMeetingSettingsSchema>;
+export type JoinMeetingData = z.infer<typeof joinMeetingSchema>;
+export type LeaveMeetingData = z.infer<typeof leaveMeetingSchema>;
+export type UpdateMeetingData = z.infer<typeof updateMeetingSchema>;
 export type ListMeetingsQuery = z.infer<typeof listMeetingsQuerySchema>;

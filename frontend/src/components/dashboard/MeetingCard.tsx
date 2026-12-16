@@ -1,4 +1,4 @@
-import { FiArrowRight, FiClock, FiCopy, FiUsers } from "react-icons/fi";
+import { FiArrowRight, FiClock, FiCopy, FiLock, FiUsers } from "react-icons/fi";
 import Button from "../templates/Button";
 import type { Meeting } from "../../types/meeting";
 
@@ -50,6 +50,11 @@ const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProp
                         <span className="size-1.5 rounded-full bg-current" />
                         {statusBadge.label}
                     </span>
+                    {!meeting.guestParticipantsAllowed && (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-cream-light px-2 py-0.5 text-[10px] font-bold text-grey">
+                            <FiLock className="text-[9px]" /> Sign-in only
+                        </span>
+                    )}
                 </div>
                 <p className="mb-1.5 mt-2 flex items-center gap-1.5 whitespace-nowrap text-[11px] text-grey-light [&_svg]:text-xs">
                     <FiClock />{" "}

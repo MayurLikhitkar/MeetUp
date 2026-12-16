@@ -37,22 +37,31 @@ interface SettingsModalProps {
     isOpen: boolean;
     initialName: string;
     initialPreferences: MeetingSettings;
+    initialGuestParticipantsAllowed: boolean;
     onClose: () => void;
-    onSave: (displayName: string, preferences: MeetingSettings) => void;
+    onSave: (
+        displayName: string,
+        preferences: MeetingSettings,
+        guestParticipantsAllowed: boolean
+    ) => void;
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({
     isOpen,
     initialName,
     initialPreferences,
+    initialGuestParticipantsAllowed,
     onClose,
     onSave,
 }) => {
     const [displayName, setDisplayName] = useState(initialName);
     const [preferences, setPreferences] = useState<MeetingSettings>(initialPreferences);
+    const [guestParticipantsAllowed, setGuestParticipantsAllowed] = useState<boolean>(
+        initialGuestParticipantsAllowed
+    );
 
     const handleSave = () => {
-        onSave(displayName, preferences);
+        onSave(displayName, preferences, guestParticipantsAllowed);
     };
 
     return (
@@ -73,6 +82,30 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span className="mb-1 mt-6 block text-[10px] font-extrabold tracking-widest text-grey-light">
                     DEFAULT MEETING SETTINGS
                 </span>
+                <label
+                    htmlFor="setting-guestParticipantsAllowed"
+                    className="relative flex cursor-pointer items-center justify-between border-b border-cream-dark py-3"
+                >
+                    <span>
+                        <strong className="block text-xs text-ink">
+                            Allow guest participants
+                        </strong>
+                        <small className="mt-0.5 block text-[11px] text-grey-light">
+                            Let people join via link without signing in
+                        </small>
+                    </span>
+                    <span className="relative">
+                        <Input
+                            id="setting-guestParticipantsAllowed"
+                            type="checkbox"
+                            checked={guestParticipantsAllowed}
+                            onChange={(e) => setGuestParticipantsAllowed(e.target.checked)}
+                            className="peer absolute right-0 z-10 h-5 w-8 cursor-pointer opacity-0"
+                        />
+                        <span className="relative block h-5 w-8 rounded-full bg-gray transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:bg-purple peer-checked:after:translate-x-3" />
+                    </span>
+                </label>
+
                 {SETTING_ITEMS.map((item) => (
                     <label
                         key={item.key}
@@ -109,13 +142,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     type="button"
                     variant="purple"
                     onClick={handleSave}
-                    className="w-full"
+                    className="mt-4 w-full"
                 >
                     Save preferences <FiCheck className="ml-1" />
                 </Button>
             </div>
         </Modal>
     );
-}
+};
 
 export default SettingsModal;

@@ -61,7 +61,7 @@ const Home = () => {
     const [joinOpen, setJoinOpen] = useState(false);
 
     const handleJoin = async ({ code }: JoinMeetingFields) => {
-        await navigate(`/lobby?code=${encodeURIComponent(code.trim().toUpperCase())}`);
+        await navigate(`/lobby/${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
     return (
@@ -190,7 +190,7 @@ const Home = () => {
                     </div>
 
                     <div className="relative z-1 max-w-120 -rotate-2 scale-[0.94] rounded-[17px] bg-ink p-2 xs:scale-100 md:max-w-125 md:p-4 lg:max-w-130 space-y-4">
-                        <div className="flex items-center justify-between px-1 pb-[2 text-[10px] text-white">
+                        <div className="flex items-center justify-between px-1 pb-[2] text-[10px] text-white">
                             <span className="flex items-center gap-2 text-cream">
                                 <span className="size-2 rounded-full bg-success" /> Live meeting
                             </span>

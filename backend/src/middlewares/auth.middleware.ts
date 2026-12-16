@@ -6,7 +6,7 @@ import type { Response, Request, NextFunction } from 'express';
 import type { UserRole } from '../types/user.types.js';
 import jwt from 'jsonwebtoken';
 
-export const authenticate = async (
+export const authenticate = (
     request: Request,
     response: Response,
     next: NextFunction
@@ -37,6 +37,24 @@ export const authenticate = async (
             )
         );
         return;
+    }
+
+    next();
+};
+
+export const optionalAuthenticate = (
+    request: Request,
+    _response: Response,
+    next: NextFunction
+) => {
+    const token: unknown = request.cookies?.[ACCESS_COOKIE_NAME];
+
+    if (typeof token === 'string' && token.length > 0) {
+        try {
+            request.user = verifyAccessToken(token);
+        } catch {
+            // Treat invalid/expired token as guest on optional routes
+        }
     }
 
     next();

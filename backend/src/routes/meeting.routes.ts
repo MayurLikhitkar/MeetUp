@@ -8,61 +8,67 @@ import {
     updateMeetingSettings,
     endMeeting,
 } from '../controllers/meeting.controller.js';
-import { authenticate } from '../middlewares/auth.middleware.js';
+import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
 import {
     createMeetingSchema,
+    joinMeetingSchema,
+    leaveMeetingSchema,
     listMeetingsQuerySchema,
     meetingCodeParamSchema,
-    updateMeetingSettingsSchema,
+    updateMeetingSchema,
 } from '../validations/meeting.validation.js';
 import validateRequest from '../validations/validate.js';
 
 const router = Router();
 
-// All meeting routes require authentication
-router.use(authenticate);
-
 router.post(
     '/',
+    authenticate,
     validateRequest({ body: createMeetingSchema }),
     createMeeting
 );
 
 router.get(
     '/',
+    authenticate,
     validateRequest({ query: listMeetingsQuerySchema }),
     getMyMeetings
 );
 
 router.get(
     '/:meetingCode',
+    optionalAuthenticate,
     validateRequest({ params: meetingCodeParamSchema }),
     getMeetingByCode
 );
 
 router.post(
     '/:meetingCode/join',
-    validateRequest({ params: meetingCodeParamSchema }),
+    optionalAuthenticate,
+    validateRequest({ params: meetingCodeParamSchema, body: joinMeetingSchema }),
     joinMeeting
 );
 
 router.post(
     '/:meetingCode/leave',
-    validateRequest({ params: meetingCodeParamSchema }),
+    optionalAuthenticate,
+    validateRequest({ params: meetingCodeParamSchema, body: leaveMeetingSchema }),
     leaveMeeting
 );
 
 router.patch(
     '/:meetingCode/settings',
+    authenticate,
     validateRequest({
         params: meetingCodeParamSchema,
-        body: updateMeetingSettingsSchema,
+        body: updateMeetingSchema,
     }),
     updateMeetingSettings
 );
 
 router.post(
     '/:meetingCode/end',
+    authenticate,
     validateRequest({ params: meetingCodeParamSchema }),
     endMeeting
 );

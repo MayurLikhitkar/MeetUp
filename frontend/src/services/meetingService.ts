@@ -1,6 +1,12 @@
-import api from "../config/api";
+import api from "../config/apiConfig";
 import type { ApiResponse } from "../types/apiResponse";
-import type { CreateMeetingPayload, Meeting, MeetingSettings } from "../types/meeting";
+import type {
+    CreateMeetingPayload,
+    JoinMeetingMeta,
+    JoinMeetingPayload,
+    Meeting,
+    MeetingSettings,
+} from "../types/meeting";
 
 export async function fetchMeetings(): Promise<ApiResponse<Meeting[]>> {
     const { data } = await api.get<ApiResponse<Meeting[]>>("/meetings");
@@ -21,23 +27,36 @@ export async function createMeetingRequest(
     return data;
 }
 
-export async function joinMeetingRequest(code: string): Promise<ApiResponse<Meeting>> {
-    const { data } = await api.post<ApiResponse<Meeting>>(
-        `/meetings/${encodeURIComponent(code)}/join`
+export async function joinMeetingRequest(
+    code: string,
+    payload?: JoinMeetingPayload
+): Promise<ApiResponse<Meeting, JoinMeetingMeta>> {
+    const { data } = await api.post<ApiResponse<Meeting, JoinMeetingMeta>>(
+        `/meetings/${encodeURIComponent(code)}/join`,
+        payload ?? {}
     );
     return data;
 }
 
-export async function leaveMeetingRequest(code: string): Promise<ApiResponse<null>> {
+export async function leaveMeetingRequest(
+    code: string,
+    guestId?: string
+): Promise<ApiResponse<null>> {
     const { data } = await api.post<ApiResponse<null>>(
-        `/meetings/${encodeURIComponent(code)}/leave`
+        `/meetings/${encodeURIComponent(code)}/leave`,
+        guestId ? { guestId } : {}
     );
     return data;
 }
 
 export async function updateMeetingSettingsRequest(
     code: string,
-    payload: { title?: string; description?: string; settings?: Partial<MeetingSettings> }
+    payload: {
+        title?: string;
+        description?: string;
+        guestParticipantsAllowed?: boolean;
+        settings?: Partial<MeetingSettings>;
+    }
 ): Promise<ApiResponse<Meeting>> {
     const { data } = await api.patch<ApiResponse<Meeting>>(
         `/meetings/${encodeURIComponent(code)}/settings`,

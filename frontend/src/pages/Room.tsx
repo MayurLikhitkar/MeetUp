@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
     FiCheck,
     FiChevronDown,
@@ -18,9 +18,15 @@ import RoomSidePanel, { type MessageFields } from "../components/room/RoomSidePa
 import LeaveMeetingModal from "../components/modals/LeaveMeetingModal";
 import { faces } from "../utils/content";
 import { STORAGE_KEYS } from "../utils/constants";
-import { endMeetingRequest, fetchMeetingByCode, leaveMeetingRequest } from "../services/meetingService";
+import { ApiError } from "../config/apiConfig";
+import {
+    endMeetingRequest,
+    fetchMeetingByCode,
+    leaveMeetingRequest,
+    updateMeetingSettingsRequest,
+} from "../services/meetingService";
 import useAuth from "../context/useAuth";
-import type { ChatMessage, Meeting } from "../types/meeting";
+import { getHostId, type ChatMessage, type Meeting } from "../types/meeting";
 import toast from "react-hot-toast";
 
 const VIDEO_NAME =
@@ -38,12 +44,13 @@ function readRoomPreferences(code: string): { micOn?: boolean; cameraOn?: boolea
 
 const Room = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const { code: paramCode } = useParams();
     const { user } = useAuth();
     const code = (paramCode || "DEMO-ROOM").toUpperCase();
 
     const [meeting, setMeeting] = useState<Meeting | null>(null);
-    const isHost = meeting !== null && meeting.hostId === user?.id;
+    const isHost = meeting !== null && getHostId(meeting.hostId) === user?._id;
     const [name] = useState<string>(
         () => localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You"
     );
@@ -71,19 +78,31 @@ const Room = () => {
         fetchMeetingByCode(code)
             .then((res) => {
                 if (ignore) return;
-                if (res.success && res.data) setMeeting(res.data);
-                else toast.error(res.message || "Could not load meeting");
+                if (res.success && res.data) {
+                    if (!user && !res.data.guestParticipantsAllowed) {
+                        toast.error("Guest participants are not allowed in this meeting");
+                        void navigate("/login", { state: { from: location }, replace: true });
+                        return;
+                    }
+                    setMeeting(res.data);
+                } else {
+                    toast.error(res.message || "Could not load meeting");
+                }
             })
             .catch((error) => {
-                if (!ignore) {
-                    toast.error(error instanceof Error ? error.message : "Could not load meeting");
+                if (ignore) return;
+                if (error instanceof ApiError && error.status === 403 && !user) {
+                    toast.error(error.message || "Sign in required to join this meeting");
+                    void navigate("/login", { state: { from: location }, replace: true });
+                    return;
                 }
+                toast.error(error instanceof Error ? error.message : "Could not load meeting");
             });
 
         return () => {
             ignore = true;
         };
-    }, [code]);
+    }, [code, location, navigate, user]);
 
     useEffect(() => {
         const interval = setInterval(() => setElapsed((n) => n + 1), 1000);
@@ -94,6 +113,12 @@ const Room = () => {
         elapsed % 60
     ).padStart(2, "0")}`;
     const isDemo = code === "DEMO-ROOM";
+    const activeParticipantCount = isDemo
+        ? 4
+        : Math.max(
+            meeting?.participants?.filter((p) => !p.leftAt).length || 0,
+            1
+        );
     const title =
         meeting?.title || (isDemo ? "Team catch-up" : "Your meeting space");
 
@@ -129,11 +154,33 @@ const Room = () => {
         ]);
     };
 
+    const handleToggleGuestAccess = async (allowed: boolean) => {
+        if (isDemo || !isHost) return;
+        try {
+            const res = await updateMeetingSettingsRequest(code, {
+                guestParticipantsAllowed: allowed,
+            });
+            if (res.success && res.data) {
+                setMeeting(res.data);
+                toast.success(
+                    allowed ? "Guest participants allowed" : "Guest participants disabled"
+                );
+            } else {
+                toast.error(res.message || "Could not update guest access");
+            }
+        } catch (error) {
+            toast.error(
+                error instanceof Error ? error.message : "Could not update guest access"
+            );
+        }
+    };
+
     const handleLeave = async (endForAll: boolean) => {
+        const leaveTarget = user ? "/dashboard" : "/";
         setBusy(true);
         try {
             if (isDemo) {
-                await navigate("/dashboard");
+                await navigate(leaveTarget);
                 return;
             }
 
@@ -141,16 +188,19 @@ const Room = () => {
                 const res = await endMeetingRequest(code);
                 if (res.success) {
                     toast.success(res.message || "Meeting ended");
-                    await navigate("/dashboard");
+                    await navigate(leaveTarget);
                 } else {
                     toast.error(res.message || "Could not end meeting");
                 }
                 return;
             }
 
-            const res = await leaveMeetingRequest(code);
+            const guestId = !user
+                ? localStorage.getItem(`${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${code}`) || undefined
+                : undefined;
+            const res = await leaveMeetingRequest(code, guestId);
             if (res.success) {
-                await navigate("/dashboard");
+                await navigate(leaveTarget);
             } else {
                 toast.error(res.message || "Could not leave meeting");
             }
@@ -304,7 +354,13 @@ const Room = () => {
                             <span className="inline-block size-1.5 rounded-full bg-success-light ring-2 ring-success-light/20" />{" "}
                             {isDemo ? "Preview meeting" : "Meeting in progress"}
                         </span>
-                        <span>{isDemo ? "4 people in this space" : "Just you for now"}</span>
+                        <span>
+                            {isDemo
+                                ? "4 people in this space"
+                                : activeParticipantCount === 1
+                                    ? "Just you for now"
+                                    : `${activeParticipantCount} people in this space`}
+                        </span>
                     </div>
                 </main>
 
@@ -323,6 +379,7 @@ const Room = () => {
                         onClose={() => setPanel(null)}
                         onCopy={copyInviteLink}
                         onSendMessage={handleSendMessage}
+                        onToggleGuestAccess={handleToggleGuestAccess}
                     />
                 )}
             </div>
@@ -334,6 +391,7 @@ const Room = () => {
                 sharing={sharing}
                 panel={panel}
                 isDemo={isDemo}
+                participantCount={activeParticipantCount}
                 onToggleMic={() => setMicOn(!micOn)}
                 onToggleCamera={() => setCameraOn(!cameraOn)}
                 onToggleSharing={() => setSharing(!sharing)}

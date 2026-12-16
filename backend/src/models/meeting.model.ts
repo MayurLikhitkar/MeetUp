@@ -12,6 +12,7 @@ export interface IMeeting extends Document {
     startedAt?: Date | null;
     endedAt?: Date | null;
     participants: IParticipant[];
+    guestParticipantsAllowed: boolean;
     settings: IMeetingSettings;
     createdAt: Date;
     updatedAt: Date;
@@ -22,7 +23,18 @@ const participantSchema = new Schema<IParticipant>(
         user: {
             type: Schema.Types.ObjectId,
             ref: 'User',
-            required: true,
+            required: false,
+            default: null,
+        },
+        guestId: {
+            type: String,
+            trim: true,
+            default: null,
+        },
+        guestName: {
+            type: String,
+            trim: true,
+            default: null,
         },
         role: {
             type: String,
@@ -90,6 +102,10 @@ const meetingSchema = new Schema<IMeeting>(
             type: [participantSchema],
             default: [],
         },
+        guestParticipantsAllowed: {
+            type: Boolean,
+            default: true,
+        },
         settings: {
             waitingRoom: { type: Boolean, default: false },
             allowScreenShare: { type: Boolean, default: false },
@@ -102,6 +118,7 @@ const meetingSchema = new Schema<IMeeting>(
     }
 );
 
+meetingSchema.index({ status: 1, createdAt: -1 });
 meetingSchema.index({ 'participants.user': 1, createdAt: -1 });
 meetingSchema.index({ hostId: 1, createdAt: -1 });
 

@@ -9,16 +9,19 @@ import { clearAuthCookies, generateAccessToken, hashRefreshToken, issueRefreshTo
 import type { LoginData, RegisterData } from '../validations/user.validation.js';
 import RefreshSession from '../models/refreshSession.model.js';
 import logger from '../utils/logger.js';
+import { isDuplicateKeyError } from '../utils/mongooseErrors.js';
 
 // A real hash with your real cost factor, so "user not found" takes as long as "wrong password"
 const DUMMY_HASH = await hashPassword('timing-attack-dummy-password');
 
 const toPublicUser = (user: IUser) => ({
-    id: user._id,
+    _id: user._id.toString(),
     name: user.name,
     email: user.email,
     role: user.role,
     avatar: user.avatar,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
 });
 
 const toPayload = (user: IUser): Payload => ({
@@ -29,9 +32,6 @@ const toPayload = (user: IUser): Payload => ({
 
 const getUserAgent = (req: Request): string | undefined =>
     req.get('user-agent')?.slice(0, 512);
-
-const isDuplicateKeyError = (error: unknown): boolean =>
-    typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 11000;
 
 const MAX_SESSIONS_PER_USER = 10;
 
@@ -136,7 +136,6 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
         );
     }
 
-    // Always use the CURRENT role/status from the database, not the old token's claims
     const user = await User.findById(decoded.userId);
     if (!user?.isActive) {
         await RefreshSession.deleteMany({ userId: decoded.userId });
@@ -150,25 +149,54 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
     const accessToken = generateAccessToken(payload);
     const { token: newRefreshToken, expiresAt } = issueRefreshToken(payload);
 
-    // Atomic rotation: only succeeds if this exact token is still the active one
-    const rotated = await RefreshSession.findOneAndUpdate(
-        { userId: user._id, tokenHash: hashRefreshToken(incoming) },
-        { $set: { tokenHash: hashRefreshToken(newRefreshToken), expiresAt } }
-    );
+    // Use atomic update with proper handling
+    const session = await RefreshSession.startSession();
+    let rotated = false;
 
-    if (!rotated) {
-        // Valid JWT but no matching session: the token was already used or revoked.
-        // Treat as theft and revoke every session of this user.
-        logger.warn(`Refresh token reuse detected for user ${user._id}`);
-        await RefreshSession.deleteMany({ userId: user._id });
+    try {
+        await session.withTransaction(async () => {
+            const existing = await RefreshSession.findOne(
+                { userId: user._id, tokenHash: hashRefreshToken(incoming) }
+            ).session(session);
+
+            if (!existing) {
+                // Token was already rotated or revoked
+                await RefreshSession.deleteMany({ userId: user._id }).session(session);
+                throw new Error('TOKEN_REUSE');
+            }
+
+            // Check if token is expired
+            if (existing.expiresAt < new Date()) {
+                await RefreshSession.deleteOne({ _id: existing._id }).session(session);
+                throw new Error('TOKEN_EXPIRED');
+            }
+
+            // Rotate the token
+            await RefreshSession.findOneAndUpdate(
+                { _id: existing._id },
+                { $set: { tokenHash: hashRefreshToken(newRefreshToken), expiresAt } },
+                { session }
+            );
+            rotated = true;
+        });
+    } catch (error) {
+        await session.endSession();
         clearAuthCookies(res);
+
+        if (error instanceof Error && error.message === 'TOKEN_REUSE') {
+            logger.warn(`Refresh token reuse detected for user ${user._id}`);
+            return res.status(HttpStatus.UNAUTHORIZED).json(
+                errorResponse('Session revoked', 'REFRESH_TOKEN_REUSED')
+            );
+        }
+
         return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Session revoked', 'REFRESH_TOKEN_REUSED')
+            errorResponse('Session expired', 'SESSION_EXPIRED')
         );
     }
 
+    await session.endSession();
     setAuthCookies(res, accessToken, newRefreshToken);
-
     return res.status(HttpStatus.OK).json(successResponse('Access token refreshed successfully'));
 });
 

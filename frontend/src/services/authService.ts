@@ -1,4 +1,4 @@
-import api from "../config/api";
+import api from "../config/apiConfig";
 import type { ApiResponse } from "../types/apiResponse";
 import type { LoginPayload, RegisterPayload, User } from "../types/auth";
 

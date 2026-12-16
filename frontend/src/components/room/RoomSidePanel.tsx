@@ -34,6 +34,7 @@ interface RoomSidePanelProps {
     onClose: () => void;
     onCopy: () => void;
     onSendMessage: (fields: MessageFields) => void;
+    onToggleGuestAccess?: (allowed: boolean) => void;
 }
 
 const PANEL_TITLES: Record<RoomSidePanelProps["panel"], string> = {
@@ -46,102 +47,179 @@ const PeoplePanel = ({
     name,
     isHost,
     isDemo,
+    meeting,
     micOn,
     copied,
     onCopy,
-}: Pick<RoomSidePanelProps, "name" | "isHost" | "isDemo" | "micOn" | "copied" | "onCopy">) => (
-    <div className="overflow-y-auto px-4 py-6">
-        <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
-            IN THIS MEETING ({isDemo ? 4 : 1})
-        </span>
-        <div className="mt-5 flex items-center gap-2.5">
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
-                {name.charAt(0).toUpperCase()}
-            </span>
-            <span className="flex-1">
-                <strong className="block text-xs text-ink">{name} (You)</strong>
-                <small className="mt-0.5 block text-[10px] text-grey-light">
-                    {isHost ? "Host" : "Participant"}
-                </small>
-            </span>
-            {micOn ? (
-                <FiMic className="text-xs text-grey-light" />
-            ) : (
-                <FiMicOff className="text-xs text-grey-light" />
-            )}
-        </div>
+}: Pick<RoomSidePanelProps, "name" | "isHost" | "isDemo" | "meeting" | "micOn" | "copied" | "onCopy">) => {
+    const activeParticipants =
+        !isDemo && meeting?.participants
+            ? meeting.participants.filter((p) => !p.leftAt)
+            : [];
 
-        {isDemo &&
-            (
-                [
-                    ["Ava Chen", faces.ava],
-                    ["James Wilson", faces.james],
-                    ["Maya Patel", faces.maya],
-                ] as const
-            ).map(([person, image]) => (
-                <div key={person} className="mt-5 flex items-center gap-2.5">
-                    <img
-                        src={image}
-                        alt=""
-                        className="size-7 rounded-full object-cover"
-                    />
+    const totalCount = isDemo ? 4 : Math.max(activeParticipants.length, 1);
+
+    return (
+        <div className="overflow-y-auto px-4 py-6">
+            <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
+                IN THIS MEETING ({totalCount})
+            </span>
+
+            {activeParticipants.length > 0 ? (
+                activeParticipants.map((participant, idx) => {
+                    const displayName =
+                        typeof participant.user === "object" && participant.user?.name
+                            ? participant.user.name
+                            : participant.guestName || "Participant";
+                    const roleLabel =
+                        participant.role === "host"
+                            ? "Host"
+                            : participant.role === "guest"
+                                ? "Guest"
+                                : "Participant";
+
+                    return (
+                        <div
+                            key={`${participant.guestId ?? (typeof participant.user === "object" ? participant.user?._id : participant.user) ?? idx}`}
+                            className="mt-5 flex items-center gap-2.5"
+                        >
+                            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
+                                {displayName.charAt(0).toUpperCase()}
+                            </span>
+                            <span className="flex-1">
+                                <strong className="block text-xs text-ink">{displayName}</strong>
+                                <small className="mt-0.5 block text-[10px] text-grey-light">
+                                    {roleLabel}
+                                </small>
+                            </span>
+                        </div>
+                    );
+                })
+            ) : (
+                <div className="mt-5 flex items-center gap-2.5">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
+                        {name.charAt(0).toUpperCase()}
+                    </span>
                     <span className="flex-1">
-                        <strong className="block text-xs text-ink">{person}</strong>
+                        <strong className="block text-xs text-ink">{name} (You)</strong>
                         <small className="mt-0.5 block text-[10px] text-grey-light">
-                            Participant
+                            {isHost ? "Host" : "Participant"}
                         </small>
                     </span>
-                    <FiMic className="text-xs text-grey-light" />
+                    {micOn ? (
+                        <FiMic className="text-xs text-grey-light" />
+                    ) : (
+                        <FiMicOff className="text-xs text-grey-light" />
+                    )}
                 </div>
-            ))}
+            )}
 
-        <Button
-            type="button"
-            variant="lilac"
-            size="sm"
-            onClick={onCopy}
-            className="mt-7 w-full py-2.5 text-xs font-extrabold"
-        >
-            <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
-        </Button>
-    </div>
-);
+            {isDemo &&
+                (
+                    [
+                        ["Ava Chen", faces.ava],
+                        ["James Wilson", faces.james],
+                        ["Maya Patel", faces.maya],
+                    ] as const
+                ).map(([person, image]) => (
+                    <div key={person} className="mt-5 flex items-center gap-2.5">
+                        <img
+                            src={image}
+                            alt=""
+                            className="size-7 rounded-full object-cover"
+                        />
+                        <span className="flex-1">
+                            <strong className="block text-xs text-ink">{person}</strong>
+                            <small className="mt-0.5 block text-[10px] text-grey-light">
+                                Participant
+                            </small>
+                        </span>
+                        <FiMic className="text-xs text-grey-light" />
+                    </div>
+                ))}
+
+            <Button
+                type="button"
+                variant="lilac"
+                size="sm"
+                onClick={onCopy}
+                className="mt-7 w-full py-2.5 text-xs font-extrabold"
+            >
+                <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
+            </Button>
+        </div>
+    );
+};
 
 const DetailsPanel = ({
     title,
     meeting,
     code,
+    isHost,
+    isDemo,
     copied,
     onCopy,
-}: Pick<RoomSidePanelProps, "title" | "meeting" | "code" | "copied" | "onCopy">) => (
-    <div className="px-5 py-7">
-        <span className="text-5xl text-purple-light">✳</span>
-        <h3 className="mb-1 mt-1.5 font-display text-lg font-extrabold text-ink">
-            {title}
-        </h3>
-        <p className="text-xs leading-relaxed text-grey">
-            {meeting?.description || "A place for conversations that matter."}
-        </p>
-        <div className="mt-7 rounded-lg bg-cream-light p-3">
-            <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
-                MEETING CODE
-            </small>
-            <strong className="mt-1 block text-xs text-ink">{code}</strong>
+    onToggleGuestAccess,
+}: Pick<
+    RoomSidePanelProps,
+    "title" | "meeting" | "code" | "isHost" | "isDemo" | "copied" | "onCopy" | "onToggleGuestAccess"
+>) => {
+    const guestsAllowed = meeting?.guestParticipantsAllowed ?? true;
+
+    return (
+        <div className="px-5 py-7">
+            <span className="text-5xl text-purple-light">✳</span>
+            <h3 className="mb-1 mt-1.5 font-display text-lg font-extrabold text-ink">
+                {title}
+            </h3>
+            <p className="text-xs leading-relaxed text-grey">
+                {meeting?.description || "A place for conversations that matter."}
+            </p>
+            <div className="mt-7 rounded-lg bg-cream-light p-3">
+                <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
+                    MEETING CODE
+                </small>
+                <strong className="mt-1 block text-xs text-ink">{code}</strong>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-cream-dark bg-white px-3 py-2.5">
+                <span>
+                    <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
+                        GUEST ACCESS
+                    </small>
+                    <strong className="mt-0.5 block text-xs text-ink">
+                        {guestsAllowed ? "Guests allowed" : "Signed-in users only"}
+                    </strong>
+                </span>
+                {isHost && !isDemo && onToggleGuestAccess && (
+                    <label htmlFor="room-guest-access" className="relative cursor-pointer">
+                        <Input
+                            id="room-guest-access"
+                            type="checkbox"
+                            checked={guestsAllowed}
+                            onChange={(e) => onToggleGuestAccess(e.target.checked)}
+                            className="peer absolute right-0 z-10 h-5 w-8 cursor-pointer opacity-0"
+                        />
+                        <span className="relative block h-5 w-8 rounded-full bg-gray transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:bg-purple peer-checked:after:translate-x-3" />
+                    </label>
+                )}
+            </div>
+
+            <Button
+                type="button"
+                variant="lilac"
+                size="sm"
+                onClick={onCopy}
+                className="mt-3 w-full py-2.5 text-xs font-extrabold"
+            >
+                <FiCopy /> {copied ? "Copied" : "Copy invite link"}
+            </Button>
+            <span className="mt-7 flex items-center gap-1.5 text-[11px] text-grey-light">
+                <FiShield /> Your meeting, your space.
+            </span>
         </div>
-        <Button
-            type="button"
-            variant="lilac"
-            size="sm"
-            onClick={onCopy}
-            className="mt-3 w-full py-2.5 text-xs font-extrabold"
-        >
-            <FiCopy /> {copied ? "Copied" : "Copy invite link"}
-        </Button>
-        <span className="mt-7 flex items-center gap-1.5 text-[11px] text-grey-light">
-            <FiShield /> Your meeting, your space.
-        </span>
-    </div>
-);
+    );
+};
 
 const RoomSidePanel = ({
     panel,
@@ -157,6 +235,7 @@ const RoomSidePanel = ({
     onClose,
     onCopy,
     onSendMessage,
+    onToggleGuestAccess,
 }: RoomSidePanelProps) => {
     const {
         register,
@@ -285,6 +364,7 @@ const RoomSidePanel = ({
                     name={name}
                     isHost={isHost}
                     isDemo={isDemo}
+                    meeting={meeting}
                     micOn={micOn}
                     copied={copied}
                     onCopy={onCopy}
@@ -294,8 +374,11 @@ const RoomSidePanel = ({
                     title={title}
                     meeting={meeting}
                     code={code}
+                    isHost={isHost}
+                    isDemo={isDemo}
                     copied={copied}
                     onCopy={onCopy}
+                    onToggleGuestAccess={onToggleGuestAccess}
                 />
             )}
         </aside>

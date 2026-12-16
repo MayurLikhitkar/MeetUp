@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import {
     FiCalendar,
@@ -18,7 +18,7 @@ import JoinMeetingModal, { type JoinMeetingFields } from "../components/modals/J
 import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
 import { SMALL_KICKER } from "../utils/ui";
-import { DEMO_MEETING, DEFAULT_MEETING_SETUP, STORAGE_KEYS } from "../utils/constants";
+import { DEMO_MEETING, DEFAULT_GUEST_PARTICIPANTS_ALLOWED, DEFAULT_MEETING_SETUP, STORAGE_KEYS } from "../utils/constants";
 import { createMeetingRequest, fetchMeetings } from "../services/meetingService";
 import type { Meeting, MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
@@ -93,6 +93,9 @@ const Dashboard = () => {
         user?.name ??
         (localStorage.getItem(STORAGE_KEYS.HUDDLE_NAME) || "You");
     const [preferences, setPreferences] = useState<MeetingSettings>(DEFAULT_MEETING_SETUP);
+    const [guestParticipantsAllowed, setGuestParticipantsAllowed] = useState<boolean>(
+        DEFAULT_GUEST_PARTICIPANTS_ALLOWED
+    );
 
     useEffect(() => {
         let ignore = false;
@@ -126,7 +129,10 @@ const Dashboard = () => {
                 title: values?.title,
                 description: values?.description,
                 isInstant: !values,
-                scheduledStartTime: new Date(`${values.date}T${values.time}`).toISOString(),
+                scheduledStartTime: values ? new Date(`${values.date}T${values.time}`).toISOString() : null,
+                guestParticipantsAllowed: values
+                    ? values.guestParticipantsAllowed
+                    : guestParticipantsAllowed,
                 settings: preferences,
             });
 
@@ -171,25 +177,30 @@ const Dashboard = () => {
         await navigate(`/lobby/${encodeURIComponent(code.trim().toUpperCase())}`);
     };
 
-    const handleSavePreferences = (name: string, updatedPrefs: MeetingSettings) => {
+    const handleSavePreferences = (
+        name: string,
+        updatedPrefs: MeetingSettings,
+        updatedGuestAllowed: boolean
+    ) => {
         const cleanName = name.trim() || "You";
         localStorage.setItem(STORAGE_KEYS.HUDDLE_NAME, cleanName);
         setDisplayNameOverride(cleanName);
         setPreferences(updatedPrefs);
+        setGuestParticipantsAllowed(updatedGuestAllowed);
         setModal(null);
         toast.success("Preferences saved");
     };
 
-    const visibleMeetings = (meetings.length ? meetings : [DEMO_MEETING]).filter(
-        (m) => {
+    const visibleMeetings = useMemo(() => {
+        return (meetings.length ? meetings : [DEMO_MEETING]).filter((m) => {
             const isPast = m.status === "ended" || m.status === "cancelled";
             return (
                 (tab === "all" || (tab === "upcoming" ? !isPast : isPast)) &&
                 (m.title.toLowerCase().includes(search.toLowerCase()) ||
                     m.meetingCode.toLowerCase().includes(search.toLowerCase()))
             );
-        }
-    );
+        });
+    }, [meetings, tab, search]);
 
     const upcomingCount = meetings.filter(
         (m) => m.status !== "ended" && m.status !== "cancelled"
@@ -390,7 +401,7 @@ const Dashboard = () => {
                                 ) : visibleMeetings.length ? (
                                     visibleMeetings.map((meeting, index) => (
                                         <MeetingCard
-                                            key={meeting.id}
+                                            key={meeting._id}
                                             meeting={meeting}
                                             index={index}
                                             isDemo={!meetings.length}
@@ -459,6 +470,7 @@ const Dashboard = () => {
             <ScheduleMeetingModal
                 isOpen={modal === "schedule"}
                 isSubmitting={busy}
+                defaultGuestParticipantsAllowed={guestParticipantsAllowed}
                 onClose={() => setModal(null)}
                 onSubmit={handleCreateMeeting}
             />
@@ -469,13 +481,16 @@ const Dashboard = () => {
                 onSubmit={handleJoinFromModal}
             />
 
-            <SettingsModal
-                isOpen={modal === "settings"}
-                initialName={displayName}
-                initialPreferences={preferences}
-                onClose={() => setModal(null)}
-                onSave={handleSavePreferences}
-            />
+            {modal === "settings" && (
+                <SettingsModal
+                    isOpen
+                    initialName={displayName}
+                    initialPreferences={preferences}
+                    initialGuestParticipantsAllowed={guestParticipantsAllowed}
+                    onClose={() => setModal(null)}
+                    onSave={handleSavePreferences}
+                />
+            )}
         </div>
     );
 };

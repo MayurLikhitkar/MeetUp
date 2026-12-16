@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,13 +15,19 @@ import { FORM_ERROR, KICKER, PAGE } from "../utils/ui";
 const signupSchema = z.object({
     name: z.string().trim().min(2, "Name must be at least 2 characters"),
     email: z.email("Enter a valid email address").trim().toLowerCase(),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    password: z.string().min(8, "Password must be at least 8 characters"),
 });
 
 type SignupFields = z.infer<typeof signupSchema>;
 
 const Signup = () => {
     const navigate = useNavigate();
+    const location = useLocation();
+    const redirectTo =
+        (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+            ?.pathname
+            ? `${(location.state as { from: { pathname: string; search?: string } }).from.pathname}${(location.state as { from: { search?: string } }).from.search || ""}`
+            : "/dashboard";
     const { register: registerAccount } = useAuth();
     const [serverError, setServerError] = useState("");
 
@@ -39,7 +45,7 @@ const Signup = () => {
             const res = await registerAccount(values);
             if (res.success) {
                 toast.success(res.message || "Account created successfully");
-                await navigate("/dashboard");
+                await navigate(redirectTo, { replace: true });
             } else {
                 const message = res.message || "Could not create account";
                 setServerError(message);

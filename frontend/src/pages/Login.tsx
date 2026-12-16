@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -21,6 +21,12 @@ type LoginFields = z.infer<typeof loginSchema>;
 
 const Login = () => {
     const navigate = useNavigate();
+    const location = useLocation();
+    const redirectTo =
+        (location.state as { from?: { pathname?: string; search?: string } } | null)?.from
+            ?.pathname
+            ? `${(location.state as { from: { pathname: string; search?: string } }).from.pathname}${(location.state as { from: { search?: string } }).from.search || ""}`
+            : "/dashboard";
     const { login } = useAuth();
     const [serverError, setServerError] = useState("");
 
@@ -38,7 +44,7 @@ const Login = () => {
             const res = await login(values);
             if (res.success) {
                 toast.success(res.message || "Logged in successfully");
-                await navigate("/dashboard");
+                await navigate(redirectTo, { replace: true });
             } else {
                 const message = res.message || "Could not log in";
                 setServerError(message);

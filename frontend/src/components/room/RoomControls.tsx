@@ -21,6 +21,7 @@ interface RoomControlsProps {
     sharing: boolean;
     panel: "chat" | "people" | "info" | null;
     isDemo: boolean;
+    participantCount?: number;
     onToggleMic: () => void;
     onToggleCamera: () => void;
     onToggleSharing: () => void;
@@ -35,6 +36,7 @@ const RoomControls = ({
     sharing,
     panel,
     isDemo,
+    participantCount = 1,
     onToggleMic,
     onToggleCamera,
     onToggleSharing,
@@ -130,7 +132,7 @@ const RoomControls = ({
                 >
                     <FiUsers />
                     <span className="absolute -top-1 right-0 grid size-3.5 place-items-center rounded-full bg-purple text-[9px] text-white">
-                        {isDemo ? 4 : 1}
+                        {isDemo ? 4 : participantCount}
                     </span>
                 </Button>
 
