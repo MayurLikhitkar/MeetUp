@@ -1,13 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { refreshSession } from '../config/apiConfig';
-import { TURN_CREDENTIAL, TURN_URL, TURN_USERNAME } from '../config/envConfig';
-import { getSocket, type AppSocket, type RoomParticipantInfo } from '../lib/socket';
+import { fetchIceServers } from '../services/meetingService';
+import {
+    getSocket,
+    type AppSocket,
+    type ChatMessagePayload,
+    type RoomParticipantInfo,
+    type WaitingParticipantInfo,
+} from '../lib/socket';
+import type { ChatMessage, MeetingSettings } from '../types/meeting';
+import { STORAGE_KEYS } from '../utils/constants';
 
 export interface UseWebRTCOptions {
     meetingCode: string;
     displayName: string;
-    isHost: boolean;
     guestId?: string;
     initialMicOn?: boolean;
     initialCameraOn?: boolean;
@@ -19,11 +26,19 @@ export interface RemoteParticipant extends RoomParticipantInfo {
     cameraOn: boolean;
 }
 
+export type WaitingRoomStatus = 'idle' | 'waiting' | 'admitted' | 'denied';
+
 export interface UseWebRTCReturn {
     localStream: MediaStream | null;
     displayStream: MediaStream | null;
     remoteStreams: Record<string, MediaStream>;
     participants: RemoteParticipant[];
+    waitingParticipants: WaitingParticipantInfo[];
+    waitingRoomStatus: WaitingRoomStatus;
+    wasKicked: boolean;
+    meetingEnded: boolean;
+    messages: ChatMessage[];
+    updatedSettings: MeetingSettings | null;
     micOn: boolean;
     cameraOn: boolean;
     isScreenSharing: boolean;
@@ -32,24 +47,15 @@ export interface UseWebRTCReturn {
     toggleCamera: () => void;
     toggleScreenShare: () => Promise<void>;
     leave: () => void;
+    sendMessage: (text: string) => void;
+    admitParticipant: (socketId: string) => void;
+    denyParticipant: (socketId: string) => void;
+    muteParticipant: (socketId: string) => void;
+    muteAllParticipants: () => void;
+    kickParticipant: (socketId: string) => void;
 }
 
-function getIceServers(): RTCIceServer[] {
-    const iceServers: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
-
-    if (typeof TURN_URL === 'string' && TURN_URL.length > 0) {
-        const turnServer: RTCIceServer = { urls: TURN_URL };
-        if (typeof TURN_USERNAME === 'string' && TURN_USERNAME.length > 0) {
-            turnServer.username = TURN_USERNAME;
-        }
-        if (typeof TURN_CREDENTIAL === 'string' && TURN_CREDENTIAL.length > 0) {
-            turnServer.credential = TURN_CREDENTIAL;
-        }
-        iceServers.push(turnServer);
-    }
-
-    return iceServers;
-}
+const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
 async function replaceVideoTrackForPeers(
     peers: Map<string, RTCPeerConnection>,
@@ -57,7 +63,9 @@ async function replaceVideoTrackForPeers(
 ): Promise<void> {
     const updates: Promise<void>[] = [];
     for (const pc of peers.values()) {
-        const videoSender = pc.getSenders().find((sender) => sender.track?.kind === 'video');
+        const videoSender = pc
+            .getTransceivers()
+            .find((t) => t.receiver.track.kind === 'video')?.sender;
         if (videoSender) {
             updates.push(videoSender.replaceTrack(track));
         }
@@ -77,12 +85,23 @@ export function useWebRTC({
     const [displayStream, setDisplayStream] = useState<MediaStream | null>(null);
     const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
     const [participants, setParticipants] = useState<RemoteParticipant[]>([]);
+    const [waitingParticipants, setWaitingParticipants] = useState<WaitingParticipantInfo[]>([]);
+    const [waitingRoomStatus, setWaitingRoomStatus] = useState<WaitingRoomStatus>('idle');
+    const [wasKicked, setWasKicked] = useState<boolean>(false);
+    const [meetingEnded, setMeetingEnded] = useState<boolean>(false);
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    const [updatedSettings, setUpdatedSettings] = useState<MeetingSettings | null>(null);
     const [micOn, setMicOn] = useState<boolean>(initialMicOn);
     const [cameraOn, setCameraOn] = useState<boolean>(initialCameraOn);
     const [isScreenSharing, setIsScreenSharing] = useState<boolean>(false);
     const [joinError, setJoinError] = useState<string | null>(null);
 
     const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+    const iceCacheRef = useRef<{
+        iceServers: RTCIceServer[];
+        fetchedAt: number;
+        ttlMs: number;
+    } | null>(null);
     const pendingCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
     const iceRestartAttemptedRef = useRef<Set<string>>(new Set());
     const participantsRef = useRef<RemoteParticipant[]>([]);
@@ -100,6 +119,10 @@ export function useWebRTC({
                 track.stop();
             }
             screenStreamRef.current = null;
+            const socket = getSocket();
+            if (socket.connected) {
+                socket.emit('screen-share-state', { sharing: false });
+            }
         }
 
         const cameraTrack = localStreamRef.current?.getVideoTracks()[0] ?? null;
@@ -150,11 +173,11 @@ export function useWebRTC({
         setDisplayStream(null);
         setRemoteStreams({});
         setParticipants([]);
+        setWaitingParticipants([]);
         setIsScreenSharing(false);
     }, [cleanupResources]);
 
-    const toggleMic = useCallback(() => {
-        const nextMicOn = !micOnRef.current;
+    const setMicEnabled = useCallback((nextMicOn: boolean) => {
         micOnRef.current = nextMicOn;
         setMicOn(nextMicOn);
 
@@ -170,6 +193,54 @@ export function useWebRTC({
                 micOn: nextMicOn,
                 cameraOn: cameraOnRef.current,
             });
+        }
+    }, []);
+
+    const toggleMic = useCallback(() => {
+        setMicEnabled(!micOnRef.current);
+    }, [setMicEnabled]);
+
+    const admitParticipant = useCallback((socketId: string) => {
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('admit-participant', { socketId });
+        }
+    }, []);
+
+    const denyParticipant = useCallback((socketId: string) => {
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('deny-participant', { socketId });
+        }
+    }, []);
+
+    const muteParticipant = useCallback((socketId: string) => {
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('mute-participant', { socketId });
+        }
+    }, []);
+
+    const muteAllParticipants = useCallback(() => {
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('mute-all-participants');
+        }
+    }, []);
+
+    const kickParticipant = useCallback((socketId: string) => {
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('kick-participant', { socketId });
+        }
+    }, []);
+
+    const sendMessage = useCallback((text: string) => {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+        const socket = getSocket();
+        if (socket.connected) {
+            socket.emit('chat-message', { text: trimmed });
         }
     }, []);
 
@@ -208,6 +279,27 @@ export function useWebRTC({
             return;
         }
 
+        const socket = getSocket();
+        if (socket.connected) {
+            const ackResult = await new Promise<{ ok: boolean; reason?: string }>((resolve) => {
+                socket.emit('screen-share-state', { sharing: true }, (res) => {
+                    resolve(res);
+                });
+            });
+
+            if (!ackResult.ok) {
+                for (const track of screenStream.getTracks()) {
+                    track.stop();
+                }
+                toast.error(
+                    ackResult.reason === 'ALREADY_SHARING'
+                        ? 'Someone else is already sharing their screen'
+                        : 'Screen sharing is disabled by the host'
+                );
+                return;
+            }
+        }
+
         screenStreamRef.current = screenStream;
         setDisplayStream(screenStream);
         screenTrack.onended = () => {
@@ -241,19 +333,54 @@ export function useWebRTC({
             iceRestartAttemptedRef.current.delete(peerId);
         };
 
-        const createPeerConnection = (peerId: string): RTCPeerConnection => {
+        const ensureIceServers = async (): Promise<RTCIceServer[]> => {
+            const cached = iceCacheRef.current;
+            if (cached && Date.now() - cached.fetchedAt < cached.ttlMs / 2) {
+                return cached.iceServers;
+            }
+
+            try {
+                const res = await fetchIceServers();
+                if (res.success && res.data?.iceServers?.length) {
+                    const ttlMs = (res.data.ttlSeconds ?? 3600) * 1000;
+                    iceCacheRef.current = {
+                        iceServers: res.data.iceServers,
+                        fetchedAt: Date.now(),
+                        ttlMs,
+                    };
+                    return res.data.iceServers;
+                }
+            } catch {
+                // Fall back to cached or STUN-only if ICE server fetch fails
+            }
+
+            return cached?.iceServers ?? FALLBACK_ICE_SERVERS;
+        };
+
+        const createPeerConnection = (
+            peerId: string,
+            iceServers: RTCIceServer[]
+        ): RTCPeerConnection => {
             closePeerConnection(peerId);
-            const pc = new RTCPeerConnection({ iceServers: getIceServers() });
+            const pc = new RTCPeerConnection({ iceServers });
             peersRef.current.set(peerId, pc);
 
             const stream = localStreamRef.current;
-            if (stream) {
-                const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0];
-                for (const track of stream.getTracks()) {
-                    const outboundTrack =
-                        track.kind === 'video' && activeScreenTrack ? activeScreenTrack : track;
-                    pc.addTrack(outboundTrack, stream);
-                }
+            const audioTrack = stream?.getAudioTracks()[0];
+            if (stream && audioTrack) {
+                pc.addTrack(audioTrack, stream);
+            } else {
+                pc.addTransceiver('audio', { direction: 'recvonly' });
+            }
+
+            const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0];
+            const cameraTrack = stream?.getVideoTracks()[0];
+            const outboundVideoTrack = activeScreenTrack ?? cameraTrack;
+            if (outboundVideoTrack) {
+                pc.addTrack(outboundVideoTrack, stream ?? new MediaStream([outboundVideoTrack]));
+            } else {
+                // Ensure a sendrecv video transceiver exists so a later screen share replaceTrack() has a sender
+                pc.addTransceiver('video', { direction: 'sendrecv' });
             }
 
             pc.onicecandidate = (event) => {
@@ -316,12 +443,25 @@ export function useWebRTC({
             if (!queued || queued.length === 0) return;
 
             pendingCandidatesRef.current.delete(peerId);
-            for (const candidate of queued) {
-                await pc.addIceCandidate(new RTCIceCandidate(candidate));
+            await Promise.all(
+                queued.map((candidate) => pc.addIceCandidate(new RTCIceCandidate(candidate)))
+            );
+        };
+
+        const connectToPeer = async (peer: RoomParticipantInfo, iceServers: RTCIceServer[]) => {
+            const pc = createPeerConnection(peer.socketId, iceServers);
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            if (pc.localDescription) {
+                socket.emit('webrtc-offer', {
+                    to: peer.socketId,
+                    sdp: pc.localDescription.toJSON(),
+                });
             }
         };
 
         const handleExistingParticipants = async (existing: RoomParticipantInfo[]) => {
+            setWaitingRoomStatus('admitted');
             // Reset any prior peer connections (e.g. after a socket reconnect)
             for (const existingPeerId of Array.from(peersRef.current.keys())) {
                 closePeerConnection(existingPeerId);
@@ -336,17 +476,8 @@ export function useWebRTC({
             participantsRef.current = nextParticipants;
             setParticipants(nextParticipants);
 
-            for (const peer of existing) {
-                const pc = createPeerConnection(peer.socketId);
-                const offer = await pc.createOffer();
-                await pc.setLocalDescription(offer);
-                if (pc.localDescription) {
-                    socket.emit('webrtc-offer', {
-                        to: peer.socketId,
-                        sdp: pc.localDescription.toJSON(),
-                    });
-                }
-            }
+            const iceServers = await ensureIceServers();
+            await Promise.all(existing.map((peer) => connectToPeer(peer, iceServers)));
         };
 
         const handleParticipantJoined = (participant: RoomParticipantInfo) => {
@@ -367,7 +498,11 @@ export function useWebRTC({
             from: string;
             sdp: RTCSessionDescriptionInit;
         }) => {
-            const pc = peersRef.current.get(from) ?? createPeerConnection(from);
+            let pc = peersRef.current.get(from);
+            if (!pc) {
+                const iceServers = await ensureIceServers();
+                pc = createPeerConnection(from, iceServers);
+            }
             await pc.setRemoteDescription(new RTCSessionDescription(sdp));
             await flushPendingCandidates(from, pc);
 
@@ -403,7 +538,7 @@ export function useWebRTC({
             candidate: RTCIceCandidateInit;
         }) => {
             const pc = peersRef.current.get(from);
-            if (pc && pc.remoteDescription) {
+            if (pc?.remoteDescription) {
                 await pc.addIceCandidate(new RTCIceCandidate(candidate));
                 return;
             }
@@ -452,6 +587,84 @@ export function useWebRTC({
             setJoinError(reason);
         };
 
+        const handleWaitingForAdmission = () => {
+            setWaitingRoomStatus('waiting');
+        };
+
+        const handleWaitingRoomUpdate = (waitingList: WaitingParticipantInfo[]) => {
+            setWaitingParticipants(waitingList);
+        };
+
+        const handleAdmissionGranted = () => {
+            setWaitingRoomStatus('admitted');
+        };
+
+        const handleAdmissionDenied = () => {
+            setWaitingRoomStatus('denied');
+            leave();
+        };
+
+        const handleForceMute = () => {
+            if (!micOnRef.current) return;
+            setMicEnabled(false);
+        };
+
+        const handleKicked = () => {
+            setWasKicked(true);
+            leave();
+        };
+
+        const handleMeetingEnded = () => {
+            setMeetingEnded(true);
+            leave();
+        };
+
+        const handleChatMessage = (payload: ChatMessagePayload) => {
+            setMessages((prev) => {
+                const next: ChatMessage[] = [
+                    ...prev,
+                    {
+                        id: payload.id,
+                        name: payload.name,
+                        text: payload.text,
+                        time: new Date(payload.time).toLocaleTimeString('en-US', {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                        }),
+                        own: payload.socketId === socket.id,
+                    },
+                ];
+                return next.length > 200 ? next.slice(-200) : next;
+            });
+        };
+
+        const handleChatError = ({ reason }: { reason: string }) => {
+            toast.error(
+                reason === 'CHAT_DISABLED'
+                    ? 'Chat is disabled for this meeting'
+                    : 'You are sending messages too quickly'
+            );
+        };
+
+        const handleSettingsUpdated = (settings: MeetingSettings) => {
+            setUpdatedSettings(settings);
+        };
+
+        const handleAdmitFailed = ({ reason }: { reason: string }) => {
+            toast.error(
+                reason === 'ROOM_FULL'
+                    ? 'Cannot admit participant: room is full'
+                    : 'Could not admit participant'
+            );
+        };
+
+        const handleGuestIdentity = ({ guestId: assignedGuestId }: { guestId: string }) => {
+            localStorage.setItem(
+                `${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${meetingCode}`,
+                assignedGuestId
+            );
+        };
+
         const emitJoinMeeting = () => {
             socket.emit('join-meeting', {
                 meetingCode,
@@ -498,6 +711,18 @@ export function useWebRTC({
             sock.on('participant-left', handleParticipantLeft);
             sock.on('participant-media-changed', handleParticipantMediaChanged);
             sock.on('join-error', handleJoinError);
+            sock.on('waiting-for-admission', handleWaitingForAdmission);
+            sock.on('waiting-room-update', handleWaitingRoomUpdate);
+            sock.on('admission-granted', handleAdmissionGranted);
+            sock.on('admission-denied', handleAdmissionDenied);
+            sock.on('force-mute', handleForceMute);
+            sock.on('kicked', handleKicked);
+            sock.on('guest-identity', handleGuestIdentity);
+            sock.on('meeting-ended', handleMeetingEnded);
+            sock.on('chat-message', handleChatMessage);
+            sock.on('chat-error', handleChatError);
+            sock.on('settings-updated', handleSettingsUpdated);
+            sock.on('admit-failed', handleAdmitFailed);
         };
 
         const detachListeners = (sock: AppSocket) => {
@@ -511,6 +736,18 @@ export function useWebRTC({
             sock.off('participant-left', handleParticipantLeft);
             sock.off('participant-media-changed', handleParticipantMediaChanged);
             sock.off('join-error', handleJoinError);
+            sock.off('waiting-for-admission', handleWaitingForAdmission);
+            sock.off('waiting-room-update', handleWaitingRoomUpdate);
+            sock.off('admission-granted', handleAdmissionGranted);
+            sock.off('admission-denied', handleAdmissionDenied);
+            sock.off('force-mute', handleForceMute);
+            sock.off('kicked', handleKicked);
+            sock.off('guest-identity', handleGuestIdentity);
+            sock.off('meeting-ended', handleMeetingEnded);
+            sock.off('chat-message', handleChatMessage);
+            sock.off('chat-error', handleChatError);
+            sock.off('settings-updated', handleSettingsUpdated);
+            sock.off('admit-failed', handleAdmitFailed);
         };
 
         const init = async () => {
@@ -541,6 +778,7 @@ export function useWebRTC({
                 if (cancelled) return;
             }
 
+            await ensureIceServers();
             attachListeners(socket);
 
             if (!socket.connected) {
@@ -557,13 +795,19 @@ export function useWebRTC({
             detachListeners(socket);
             cleanupResources();
         };
-    }, [enabled, meetingCode, displayName, guestId, cleanupResources]);
+    }, [enabled, meetingCode, displayName, guestId, cleanupResources, leave, setMicEnabled]);
 
     return {
         localStream,
         displayStream,
         remoteStreams,
         participants,
+        waitingParticipants,
+        waitingRoomStatus,
+        wasKicked,
+        meetingEnded,
+        messages,
+        updatedSettings,
         micOn,
         cameraOn,
         isScreenSharing,
@@ -572,5 +816,11 @@ export function useWebRTC({
         toggleCamera,
         toggleScreenShare,
         leave,
+        sendMessage,
+        admitParticipant,
+        denyParticipant,
+        muteParticipant,
+        muteAllParticipants,
+        kickParticipant,
     };
 }

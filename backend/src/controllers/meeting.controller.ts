@@ -15,6 +15,10 @@ import type {
     UpdateMeetingData,
 } from '../validations/meeting.validation.js';
 import { isDuplicateKeyError } from '../utils/mongooseErrors.js';
+import { markParticipantLeft } from '../services/meetingPresence.service.js';
+import { getIO } from '../utils/socket.js';
+import { closeRoom, invalidateRoomSettings } from '../sockets/meeting.gateway.js';
+import { env } from '../config/env.config.js';
 
 // Generates a random 3-4-3 letter code (e.g., "kpx-mvrq-tln")
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
@@ -307,7 +311,6 @@ export const leaveMeeting = asyncHandler(
         const { meetingCode } = res.locals.params as MeetingCodeParam;
         const userId = req.user?.userId;
         const guestId = req.body?.guestId?.trim();
-        const now = new Date();
 
         if (!(await Meeting.exists({ meetingCode }))) {
             return res.status(HttpStatus.NOT_FOUND).json(
@@ -315,30 +318,10 @@ export const leaveMeeting = asyncHandler(
             );
         }
 
-        const participantMatch = userId
-            ? { user: new mongoose.Types.ObjectId(userId), leftAt: null }
-            : guestId
-                ? { guestId, leftAt: null }
-                : null;
-
-        if (participantMatch) {
-            const left = await Meeting.updateOne(
-                { meetingCode, participants: { $elemMatch: participantMatch } },
-                { $set: { 'participants.$.leftAt': now } }
-            );
-
-            if (left.modifiedCount === 1) {
-                // Matches only if nobody is still inside at this exact moment
-                await Meeting.updateOne(
-                    {
-                        meetingCode,
-                        status: 'ongoing',
-                        participants: { $not: { $elemMatch: { leftAt: null } } },
-                    },
-                    { $set: { status: 'ended', endedAt: now } }
-                );
-            }
-        }
+        await markParticipantLeft(meetingCode, {
+            ...(userId ? { userId } : {}),
+            ...(guestId ? { guestId } : {}),
+        });
 
         return res.status(HttpStatus.OK).json(
             successResponse('Left meeting successfully')
@@ -380,6 +363,14 @@ export const updateMeetingSettings = asyncHandler(
         }
 
         await meeting.save();
+
+        invalidateRoomSettings(meetingCode);
+        getIO().to(meetingCode).emit('settings-updated', {
+            waitingRoom: meeting.settings.waitingRoom,
+            allowScreenShare: meeting.settings.allowScreenShare,
+            allowChat: meeting.settings.allowChat,
+            muteOnEntry: meeting.settings.muteOnEntry,
+        });
 
         await meeting.populate([
             { path: 'hostId', select: 'name email avatar' },
@@ -426,7 +417,50 @@ export const endMeeting = asyncHandler(async (req: Request, res: Response) => {
 
     await meeting.save();
 
+    const io = getIO();
+    io.to(meetingCode).emit('meeting-ended');
+    await closeRoom(io, meetingCode);
+
     return res.status(HttpStatus.OK).json(
         successResponse('Meeting ended successfully', meeting)
+    );
+});
+
+interface IceServerEntry {
+    urls: string | string[];
+    username?: string;
+    credential?: string;
+}
+
+// GET /api/meetings/ice-servers
+export const getIceServers = asyncHandler(async (req: Request, res: Response) => {
+    const iceServers: IceServerEntry[] = [{ urls: 'stun:stun.l.google.com:19302' }];
+
+    const turnUrls = (env.TURN_URLS ?? '')
+        .split(',')
+        .map((u) => u.trim())
+        .filter(Boolean);
+
+    if (env.TURN_SECRET && turnUrls.length > 0) {
+        const expiryUnix = Math.floor(Date.now() / 1000) + env.TURN_TTL_SECONDS;
+        const identity = req.user?.userId ?? 'guest';
+        const username = `${expiryUnix}:${identity}`;
+        const credential = crypto
+            .createHmac('sha1', env.TURN_SECRET)
+            .update(username)
+            .digest('base64');
+
+        iceServers.push({
+            urls: turnUrls,
+            username,
+            credential,
+        });
+    }
+
+    return res.status(HttpStatus.OK).json(
+        successResponse('ICE servers retrieved', {
+            iceServers,
+            ttlSeconds: env.TURN_TTL_SECONDS,
+        })
     );
 });

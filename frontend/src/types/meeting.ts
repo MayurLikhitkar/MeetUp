@@ -70,7 +70,7 @@ export interface JoinMeetingMeta {
 }
 
 export interface ChatMessage {
-    id: number;
+    id: string;
     name: string;
     text: string;
     time: string;

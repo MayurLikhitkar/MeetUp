@@ -39,6 +39,109 @@ type NameFields = z.infer<typeof nameSchema>;
 const TOGGLE =
     "grid size-12 place-items-center rounded-full border bg-white text-lg text-ink transition-colors";
 
+interface LobbyPreviewProps {
+    avatarInitial: string;
+    micOn: boolean;
+    cameraOn: boolean;
+    disabled: boolean;
+    onToggleMic: () => void;
+    onToggleCamera: () => void;
+}
+
+const LobbyPreview = ({
+    avatarInitial,
+    micOn,
+    cameraOn,
+    disabled,
+    onToggleMic,
+    onToggleCamera,
+}: LobbyPreviewProps) => (
+    <div className="min-w-0">
+        <div className="relative grid h-72 place-items-center overflow-hidden rounded-2xl bg-radial from-grey-dark via-ink to-ink text-white md:h-96">
+            <div className="z-10 flex flex-col items-center">
+                <span className="mb-5 grid size-24 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple font-display text-4xl font-bold text-white shadow-xl">
+                    {avatarInitial}
+                </span>
+                <strong className="text-sm">
+                    {cameraOn ? "Camera preview" : "Your camera is off"}
+                </strong>
+                <small className="mt-1.5 text-xs text-gray">
+                    {cameraOn
+                        ? "Camera is on for when you join"
+                        : "Your space, your pace. Turn it on anytime."}
+                </small>
+            </div>
+            <span className="absolute bottom-4 left-4 flex items-center gap-2 rounded-md bg-ink/60 px-2.5 py-1.5 text-[11px]">
+                You <span>{micOn ? <FiMic /> : <FiMicOff />}</span>
+            </span>
+            <span className="absolute right-5 top-3 text-2xl text-grey-light">
+                ✳
+            </span>
+        </div>
+
+        <div className="mt-4 flex items-center justify-center gap-2.5">
+            <Button
+                type="button"
+                variant="white"
+                onClick={onToggleMic}
+                disabled={disabled}
+                aria-label={micOn ? "Turn microphone off" : "Turn microphone on"}
+                className={`${TOGGLE} p-0 ${micOn
+                    ? "border-cream-dark"
+                    : "border-purple-light bg-lilac text-purple"
+                    }`}
+            >
+                {micOn ? <FiMic /> : <FiMicOff />}
+            </Button>
+            <Button
+                type="button"
+                variant="white"
+                onClick={onToggleCamera}
+                aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
+                className={`${TOGGLE} p-0 ${cameraOn
+                    ? "border-cream-dark"
+                    : "border-purple-light bg-lilac text-purple"
+                    }`}
+            >
+                {cameraOn ? <FiVideo /> : <FiVideoOff />}
+            </Button>
+            <span className="ml-3 text-xs text-grey-light">
+                {micOn ? "Mic on" : "Mic off"} <span className="mx-1">·</span>{" "}
+                {cameraOn ? "Camera on" : "Camera off"}
+            </span>
+        </div>
+
+        <div className="mt-6 flex items-center justify-center gap-2 border-t border-cream-dark pt-5 text-xs text-grey-light md:mt-11 [&>svg]:text-base [&>svg]:text-purple-light">
+            <FiHeadphones />
+            <span>
+                For the best experience, use headphones in a quiet space.
+            </span>
+        </div>
+    </div>
+);
+
+const GuestRestrictedNotice = ({ onLogin }: { onLogin: () => void }) => (
+    <div className="rounded-xl border border-cream-dark bg-cream-light p-4 text-center">
+        <span className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-lilac text-purple">
+            <FiLock />
+        </span>
+        <strong className="block text-sm text-ink">
+            Sign-in required
+        </strong>
+        <p className="mb-4 mt-1.5 text-xs leading-relaxed text-grey">
+            Guest participants are not allowed in this meeting. Log in to continue.
+        </p>
+        <Button
+            type="button"
+            variant="purple"
+            onClick={onLogin}
+            className="flex min-h-11 w-full"
+        >
+            Log in to join <FiArrowRight />
+        </Button>
+    </div>
+);
+
 const Lobby = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -185,70 +288,14 @@ const Lobby = () => {
                 </div>
 
                 <div className="mx-auto grid max-w-5xl grid-cols-1 items-start gap-7 lg:grid-cols-[1.13fr_0.87fr]">
-                    <div className="min-w-0">
-                        <div className="relative grid h-72 place-items-center overflow-hidden rounded-2xl bg-radial from-grey-dark via-ink to-ink text-white md:h-96">
-                            <div className="z-10 flex flex-col items-center">
-                                <span className="mb-5 grid size-24 place-items-center rounded-full bg-linear-to-br from-purple-light to-purple font-display text-4xl font-bold text-white shadow-xl">
-                                    {avatarInitial}
-                                </span>
-                                <strong className="text-sm">
-                                    {cameraOn ? "Camera preview" : "Your camera is off"}
-                                </strong>
-                                <small className="mt-1.5 text-xs text-gray">
-                                    {cameraOn
-                                        ? "Camera is on for when you join"
-                                        : "Your space, your pace. Turn it on anytime."}
-                                </small>
-                            </div>
-                            <span className="absolute bottom-4 left-4 flex items-center gap-2 rounded-md bg-ink/60 px-2.5 py-1.5 text-[11px]">
-                                You <span>{micOn ? <FiMic /> : <FiMicOff />}</span>
-                            </span>
-                            <span className="absolute right-5 top-3 text-2xl text-grey-light">
-                                ✳
-                            </span>
-                        </div>
-
-                        <div className="mt-4 flex items-center justify-center gap-2.5">
-                            <Button
-                                type="button"
-                                variant="white"
-                                onClick={() => setMicOn(!micOn)}
-                                disabled={joining}
-                                aria-label={
-                                    micOn ? "Turn microphone off" : "Turn microphone on"
-                                }
-                                className={`${TOGGLE} p-0 ${micOn
-                                    ? "border-cream-dark"
-                                    : "border-purple-light bg-lilac text-purple"
-                                    }`}
-                            >
-                                {micOn ? <FiMic /> : <FiMicOff />}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="white"
-                                onClick={() => setCameraOn(!cameraOn)}
-                                aria-label={cameraOn ? "Turn camera off" : "Turn camera on"}
-                                className={`${TOGGLE} p-0 ${cameraOn
-                                    ? "border-cream-dark"
-                                    : "border-purple-light bg-lilac text-purple"
-                                    }`}
-                            >
-                                {cameraOn ? <FiVideo /> : <FiVideoOff />}
-                            </Button>
-                            <span className="ml-3 text-xs text-grey-light">
-                                {micOn ? "Mic on" : "Mic off"} <span className="mx-1">·</span>{" "}
-                                {cameraOn ? "Camera on" : "Camera off"}
-                            </span>
-                        </div>
-
-                        <div className="mt-6 flex items-center justify-center gap-2 border-t border-cream-dark pt-5 text-xs text-grey-light md:mt-11 [&>svg]:text-base [&>svg]:text-purple-light">
-                            <FiHeadphones />
-                            <span>
-                                For the best experience, use headphones in a quiet space.
-                            </span>
-                        </div>
-                    </div>
+                    <LobbyPreview
+                        avatarInitial={avatarInitial}
+                        micOn={micOn}
+                        cameraOn={cameraOn}
+                        disabled={joining}
+                        onToggleMic={() => setMicOn(!micOn)}
+                        onToggleCamera={() => setCameraOn(!cameraOn)}
+                    />
 
                     <div className="mt-1 rounded-2xl border border-cream-dark bg-white p-7 shadow-sm lg:mt-0">
                         <div className="mb-6 flex items-center justify-between">
@@ -292,25 +339,9 @@ const Lobby = () => {
                         </div>
 
                         {guestRestricted && !user ? (
-                            <div className="rounded-xl border border-cream-dark bg-cream-light p-4 text-center">
-                                <span className="mx-auto mb-3 grid size-10 place-items-center rounded-full bg-lilac text-purple">
-                                    <FiLock />
-                                </span>
-                                <strong className="block text-sm text-ink">
-                                    Sign-in required
-                                </strong>
-                                <p className="mb-4 mt-1.5 text-xs leading-relaxed text-grey">
-                                    Guest participants are not allowed in this meeting. Log in to continue.
-                                </p>
-                                <Button
-                                    type="button"
-                                    variant="purple"
-                                    onClick={() => navigate("/login", { state: { from: location } })}
-                                    className="flex min-h-11 w-full"
-                                >
-                                    Log in to join <FiArrowRight />
-                                </Button>
-                            </div>
+                            <GuestRestrictedNotice
+                                onLogin={() => navigate("/login", { state: { from: location } })}
+                            />
                         ) : (
                             <form onSubmit={handleSubmit(enter)}>
                                 <label

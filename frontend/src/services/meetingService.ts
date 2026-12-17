@@ -71,3 +71,13 @@ export async function endMeetingRequest(code: string): Promise<ApiResponse<Meeti
     );
     return data;
 }
+
+export interface IceServersResponse {
+    iceServers: RTCIceServer[];
+    ttlSeconds?: number;
+}
+
+export async function fetchIceServers(): Promise<ApiResponse<IceServersResponse>> {
+    const { data } = await api.get<ApiResponse<IceServersResponse>>('/meetings/ice-servers');
+    return data;
+}

@@ -62,8 +62,8 @@ async function performRefresh(): Promise<RefreshResult> {
 
 // Web Locks serialize refreshes across tabs (cookies are shared, so the second tab
 // simply refreshes again with the new cookie instead of tripping reuse detection)
-const withRefreshLock = <T>(fn: () => Promise<T>): Promise<T> =>
-    'locks' in navigator ? navigator.locks.request('huddle-auth-refresh', fn) : fn();
+const withRefreshLock = async <T>(fn: () => Promise<T>): Promise<T> =>
+    'locks' in navigator ? navigator.locks.request('huddle-auth-refresh', () => fn()) : fn();
 
 let refreshPromise: Promise<RefreshResult> | null = null;
 

@@ -3,12 +3,14 @@ import {
     createMeeting,
     getMyMeetings,
     getMeetingByCode,
+    getIceServers,
     joinMeeting,
     leaveMeeting,
     updateMeetingSettings,
     endMeeting,
 } from '../controllers/meeting.controller.js';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
+import { createRateLimiter } from '../middlewares/rateLimiter.js';
 import {
     createMeetingSchema,
     joinMeetingSchema,
@@ -20,6 +22,7 @@ import {
 import validateRequest from '../validations/validate.js';
 
 const router = Router();
+const iceServersRateLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 
 router.post(
     '/',
@@ -33,6 +36,13 @@ router.get(
     authenticate,
     validateRequest({ query: listMeetingsQuerySchema }),
     getMyMeetings
+);
+
+router.get(
+    '/ice-servers',
+    optionalAuthenticate,
+    iceServersRateLimiter,
+    getIceServers
 );
 
 router.get(

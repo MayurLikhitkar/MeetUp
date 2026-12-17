@@ -68,7 +68,25 @@ const envSchema = z.object({
                     .filter(Boolean)
                     .every((u) => z.url().safeParse(u).success),
             { error: 'CORS_ORIGIN must be a valid URL or comma-separated list of URLs' }
-        )
+        ),
+
+    TURN_URLS: z.string().optional(),
+    TURN_SECRET: z.string().min(1).optional(),
+    TURN_TTL_SECONDS: z
+        .string()
+        .default('3600')
+        .transform(Number)
+        .refine((val) => Number.isInteger(val) && val > 0, {
+            error: 'TURN_TTL_SECONDS must be a positive integer',
+        }),
+
+    MAX_PARTICIPANTS_PER_ROOM: z
+        .string()
+        .default('8')
+        .transform(Number)
+        .refine((val) => Number.isInteger(val) && val >= 2 && val <= 100, {
+            error: 'MAX_PARTICIPANTS_PER_ROOM must be an integer between 2 and 100',
+        }),
 }).refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {
     error: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different',
     path: ['JWT_REFRESH_SECRET'],

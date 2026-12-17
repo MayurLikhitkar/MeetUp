@@ -41,9 +41,23 @@ export function initSocket(httpServer: http.Server): AppServer {
             },
             credentials: true,
         },
+        allowRequest(req, callback) {
+            const origin = req.headers.origin;
+            if (origin && !allowedOrigins.has(origin)) {
+                callback('ORIGIN_NOT_ALLOWED', false);
+                return;
+            }
+            callback(null, true);
+        },
     });
 
     io.use((socket, next) => {
+        const origin = socket.handshake.headers.origin;
+        if (origin && !allowedOrigins.has(origin)) {
+            next(new Error('ORIGIN_NOT_ALLOWED'));
+            return;
+        }
+
         const cookieHeader = socket.handshake.headers.cookie;
         const token = cookieHeader ? parseCookie(cookieHeader)[ACCESS_COOKIE_NAME] : undefined;
 

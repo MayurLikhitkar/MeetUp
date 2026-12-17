@@ -1,10 +1,24 @@
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { FiCopy, FiLink, FiMessageSquare, FiMic, FiMicOff, FiSend, FiShield, FiX } from "react-icons/fi";
-import type { ChatMessage, Meeting } from "../../types/meeting";
+import {
+    FiClock,
+    FiCopy,
+    FiLink,
+    FiMessageSquare,
+    FiMic,
+    FiMicOff,
+    FiSend,
+    FiShield,
+    FiUserX,
+    FiX,
+} from "react-icons/fi";
+import type { RemoteParticipant } from "../../hooks/useWebRTC";
+import type { ChatMessage, Meeting, MeetingSettings } from "../../types/meeting";
 import Input from "../templates/Input";
 import Button from "../templates/Button";
+import Modal from "../ui/Modal";
 import { FORM_ERROR } from "../../utils/ui";
 import { faces } from "../../utils/content";
 
@@ -31,10 +45,17 @@ interface RoomSidePanelProps {
     micOn: boolean;
     messages: ChatMessage[];
     copied: boolean;
+    liveParticipants?: RemoteParticipant[];
+    waitingCount?: number;
     onClose: () => void;
     onCopy: () => void;
     onSendMessage: (fields: MessageFields) => void;
     onToggleGuestAccess?: (allowed: boolean) => void;
+    onUpdateSettings?: (settings: Partial<MeetingSettings>) => void;
+    onMuteParticipant?: (socketId: string) => void;
+    onMuteAllParticipants?: () => void;
+    onKickParticipant?: (socketId: string) => void;
+    onOpenWaitingRoom?: () => void;
 }
 
 const PANEL_TITLES: Record<RoomSidePanelProps["panel"], string> = {
@@ -47,72 +68,137 @@ const PeoplePanel = ({
     name,
     isHost,
     isDemo,
-    meeting,
     micOn,
     copied,
+    liveParticipants = [],
+    waitingCount = 0,
     onCopy,
-}: Pick<RoomSidePanelProps, "name" | "isHost" | "isDemo" | "meeting" | "micOn" | "copied" | "onCopy">) => {
-    const activeParticipants =
-        !isDemo && meeting?.participants
-            ? meeting.participants.filter((p) => !p.leftAt)
-            : [];
-
-    const totalCount = isDemo ? 4 : Math.max(activeParticipants.length, 1);
+    onMuteParticipant,
+    onMuteAllParticipants,
+    onKickParticipant,
+    onOpenWaitingRoom,
+}: Pick<
+    RoomSidePanelProps,
+    | "name"
+    | "isHost"
+    | "isDemo"
+    | "micOn"
+    | "copied"
+    | "liveParticipants"
+    | "waitingCount"
+    | "onCopy"
+    | "onMuteParticipant"
+    | "onMuteAllParticipants"
+    | "onKickParticipant"
+    | "onOpenWaitingRoom"
+>) => {
+    const [confirmKickTarget, setConfirmKickTarget] = useState<RemoteParticipant | null>(null);
+    const totalCount = isDemo ? 4 : liveParticipants.length + 1;
 
     return (
         <div className="overflow-y-auto px-4 py-6">
-            <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
-                IN THIS MEETING ({totalCount})
-            </span>
-
-            {activeParticipants.length > 0 ? (
-                activeParticipants.map((participant, idx) => {
-                    const displayName =
-                        typeof participant.user === "object" && participant.user?.name
-                            ? participant.user.name
-                            : participant.guestName || "Participant";
-                    const roleLabel =
-                        participant.role === "host"
-                            ? "Host"
-                            : participant.role === "guest"
-                                ? "Guest"
-                                : "Participant";
-
-                    return (
-                        <div
-                            key={`${participant.guestId ?? (typeof participant.user === "object" ? participant.user?._id : participant.user) ?? idx}`}
-                            className="mt-5 flex items-center gap-2.5"
-                        >
-                            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
-                                {displayName.charAt(0).toUpperCase()}
-                            </span>
-                            <span className="flex-1">
-                                <strong className="block text-xs text-ink">{displayName}</strong>
-                                <small className="mt-0.5 block text-[10px] text-grey-light">
-                                    {roleLabel}
-                                </small>
-                            </span>
-                        </div>
-                    );
-                })
-            ) : (
-                <div className="mt-5 flex items-center gap-2.5">
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
-                        {name.charAt(0).toUpperCase()}
+            {isHost && !isDemo && waitingCount > 0 && onOpenWaitingRoom && (
+                <Button
+                    type="button"
+                    variant="lilac"
+                    size="sm"
+                    onClick={onOpenWaitingRoom}
+                    className="mb-5 flex w-full items-center justify-between px-3 py-2 text-xs font-extrabold"
+                >
+                    <span className="flex items-center gap-1.5">
+                        <FiClock /> Waiting room
                     </span>
-                    <span className="flex-1">
-                        <strong className="block text-xs text-ink">{name} (You)</strong>
-                        <small className="mt-0.5 block text-[10px] text-grey-light">
-                            {isHost ? "Host" : "Participant"}
-                        </small>
+                    <span className="rounded-full bg-purple px-2 py-0.5 text-[10px] text-white">
+                        {waitingCount}
                     </span>
-                    {micOn ? (
-                        <FiMic className="text-xs text-grey-light" />
-                    ) : (
-                        <FiMicOff className="text-xs text-grey-light" />
-                    )}
-                </div>
+                </Button>
             )}
+
+            <div className="flex items-center justify-between">
+                <span className="text-[10px] font-extrabold tracking-wider text-grey-light">
+                    IN THIS MEETING ({totalCount})
+                </span>
+                {isHost && !isDemo && liveParticipants.length > 0 && onMuteAllParticipants && (
+                    <Button
+                        type="button"
+                        variant="text"
+                        size="sm"
+                        onClick={onMuteAllParticipants}
+                        className="p-0 text-[10px] font-extrabold text-purple hover:text-purple-dark"
+                    >
+                        Mute all
+                    </Button>
+                )}
+            </div>
+
+            <div className="mt-5 flex items-center gap-2.5">
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-success-light/30 text-[11px] font-extrabold text-success-dark">
+                    {name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                    <strong className="block truncate text-xs text-ink">{name} (You)</strong>
+                    <small className="mt-0.5 block text-[10px] text-grey-light">
+                        {isHost ? "Host" : "Participant"}
+                    </small>
+                </span>
+                {micOn ? (
+                    <FiMic className="text-xs text-grey-light" />
+                ) : (
+                    <FiMicOff className="text-xs text-grey-light" />
+                )}
+            </div>
+
+            {!isDemo &&
+                liveParticipants.map((participant) => (
+                    <div key={participant.socketId} className="mt-5 flex items-center gap-2.5">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-lilac text-[11px] font-extrabold text-purple">
+                            {participant.displayName.charAt(0).toUpperCase()}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                            <strong className="block truncate text-xs text-ink">
+                                {participant.displayName}
+                            </strong>
+                            <small className="mt-0.5 block text-[10px] text-grey-light">
+                                {participant.isHost ? "Host" : "Participant"}
+                            </small>
+                        </span>
+                        {participant.micOn ? (
+                            <FiMic className="text-xs text-grey-light" />
+                        ) : (
+                            <FiMicOff className="text-xs text-error" />
+                        )}
+                        {isHost && (
+                            <div className="flex items-center gap-1">
+                                {onMuteParticipant && (
+                                    <Button
+                                        type="button"
+                                        variant="text"
+                                        size="sm"
+                                        onClick={() => onMuteParticipant(participant.socketId)}
+                                        title={`Mute ${participant.displayName}`}
+                                        aria-label={`Mute ${participant.displayName}`}
+                                        className="grid size-6 place-items-center rounded-md border border-cream-dark p-0 text-xs text-grey hover:text-ink"
+                                    >
+                                        <FiMicOff />
+                                    </Button>
+                                )}
+                                {onKickParticipant && (
+                                    <Button
+                                        type="button"
+                                        variant="text"
+                                        size="sm"
+                                        onClick={() => setConfirmKickTarget(participant)}
+                                        title={`Remove ${participant.displayName}`}
+                                        aria-label={`Remove ${participant.displayName}`}
+                                        className="grid size-6 place-items-center rounded-md border border-cream-dark p-0 text-xs text-error hover:border-error"
+                                    >
+                                        <FiUserX />
+                                    </Button>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                ))}
 
             {isDemo &&
                 (
@@ -147,9 +233,85 @@ const PeoplePanel = ({
             >
                 <FiLink /> {copied ? "Invite link copied" : "Copy invite link"}
             </Button>
+
+            <Modal
+                isOpen={confirmKickTarget !== null}
+                onClose={() => setConfirmKickTarget(null)}
+                title="Remove participant?"
+                icon={FiUserX}
+                maxWidth="sm"
+            >
+                <p className="mb-6 text-xs leading-relaxed text-grey">
+                    Remove <strong>{confirmKickTarget?.displayName}</strong> from this meeting? They will not be able to rejoin this session.
+                </p>
+                <div className="flex gap-2.5">
+                    <Button
+                        type="button"
+                        size="md"
+                        variant="white"
+                        onClick={() => setConfirmKickTarget(null)}
+                        className="flex-1 border border-cream-dark px-2.5"
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="button"
+                        size="md"
+                        variant="error"
+                        onClick={() => {
+                            if (confirmKickTarget && onKickParticipant) {
+                                onKickParticipant(confirmKickTarget.socketId);
+                            }
+                            setConfirmKickTarget(null);
+                        }}
+                        className="flex-1 px-2.5"
+                    >
+                        Remove
+                    </Button>
+                </div>
+            </Modal>
         </div>
     );
 };
+
+interface SettingsToggleRowProps {
+    id: string;
+    label: string;
+    description: string;
+    checked: boolean;
+    showToggle: boolean;
+    onChange: (checked: boolean) => void;
+}
+
+const SettingsToggleRow = ({
+    id,
+    label,
+    description,
+    checked,
+    showToggle,
+    onChange,
+}: SettingsToggleRowProps) => (
+    <div className="mt-3 flex items-center justify-between rounded-lg border border-cream-dark bg-white px-3 py-2.5">
+        <span>
+            <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
+                {label}
+            </small>
+            <strong className="mt-0.5 block text-xs text-ink">{description}</strong>
+        </span>
+        {showToggle && (
+            <label htmlFor={id} className="relative cursor-pointer">
+                <Input
+                    id={id}
+                    type="checkbox"
+                    checked={checked}
+                    onChange={(e) => onChange(e.target.checked)}
+                    className="peer absolute right-0 z-10 h-5 w-8 cursor-pointer opacity-0"
+                />
+                <span className="relative block h-5 w-8 rounded-full bg-gray transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:bg-purple peer-checked:after:translate-x-3" />
+            </label>
+        )}
+    </div>
+);
 
 const DetailsPanel = ({
     title,
@@ -160,11 +322,23 @@ const DetailsPanel = ({
     copied,
     onCopy,
     onToggleGuestAccess,
+    onUpdateSettings,
 }: Pick<
     RoomSidePanelProps,
-    "title" | "meeting" | "code" | "isHost" | "isDemo" | "copied" | "onCopy" | "onToggleGuestAccess"
+    | "title"
+    | "meeting"
+    | "code"
+    | "isHost"
+    | "isDemo"
+    | "copied"
+    | "onCopy"
+    | "onToggleGuestAccess"
+    | "onUpdateSettings"
 >) => {
     const guestsAllowed = meeting?.guestParticipantsAllowed ?? true;
+    const screenShareAllowed = meeting?.settings?.allowScreenShare ?? false;
+    const chatAllowed = meeting?.settings?.allowChat ?? true;
+    const canHostEdit = isHost && !isDemo;
 
     return (
         <div className="px-5 py-7">
@@ -182,28 +356,39 @@ const DetailsPanel = ({
                 <strong className="mt-1 block text-xs text-ink">{code}</strong>
             </div>
 
-            <div className="mt-3 flex items-center justify-between rounded-lg border border-cream-dark bg-white px-3 py-2.5">
-                <span>
-                    <small className="block text-[10px] font-extrabold tracking-wider text-grey-light">
-                        GUEST ACCESS
-                    </small>
-                    <strong className="mt-0.5 block text-xs text-ink">
-                        {guestsAllowed ? "Guests allowed" : "Signed-in users only"}
-                    </strong>
-                </span>
-                {isHost && !isDemo && onToggleGuestAccess && (
-                    <label htmlFor="room-guest-access" className="relative cursor-pointer">
-                        <Input
-                            id="room-guest-access"
-                            type="checkbox"
-                            checked={guestsAllowed}
-                            onChange={(e) => onToggleGuestAccess(e.target.checked)}
-                            className="peer absolute right-0 z-10 h-5 w-8 cursor-pointer opacity-0"
-                        />
-                        <span className="relative block h-5 w-8 rounded-full bg-gray transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:transition-transform after:content-[''] peer-checked:bg-purple peer-checked:after:translate-x-3" />
-                    </label>
-                )}
-            </div>
+            <SettingsToggleRow
+                id="room-guest-access"
+                label="GUEST ACCESS"
+                description={guestsAllowed ? "Guests allowed" : "Signed-in users only"}
+                checked={guestsAllowed}
+                showToggle={Boolean(canHostEdit && onToggleGuestAccess)}
+                onChange={(checked) => onToggleGuestAccess?.(checked)}
+            />
+
+            {canHostEdit && onUpdateSettings && (
+                <>
+                    <SettingsToggleRow
+                        id="room-allow-screen-share"
+                        label="SCREEN SHARING"
+                        description={
+                            screenShareAllowed ? "Participants can share" : "Host only"
+                        }
+                        checked={screenShareAllowed}
+                        showToggle
+                        onChange={(checked) =>
+                            onUpdateSettings({ allowScreenShare: checked })
+                        }
+                    />
+                    <SettingsToggleRow
+                        id="room-allow-chat"
+                        label="CHAT"
+                        description={chatAllowed ? "Chat enabled" : "Chat disabled"}
+                        checked={chatAllowed}
+                        showToggle
+                        onChange={(checked) => onUpdateSettings({ allowChat: checked })}
+                    />
+                </>
+            )}
 
             <Button
                 type="button"
@@ -232,10 +417,17 @@ const RoomSidePanel = ({
     micOn,
     messages,
     copied,
+    liveParticipants,
+    waitingCount,
     onClose,
     onCopy,
     onSendMessage,
     onToggleGuestAccess,
+    onUpdateSettings,
+    onMuteParticipant,
+    onMuteAllParticipants,
+    onKickParticipant,
+    onOpenWaitingRoom,
 }: RoomSidePanelProps) => {
     const {
         register,
@@ -243,6 +435,14 @@ const RoomSidePanel = ({
         reset,
         formState: { errors },
     } = useForm<MessageFields>({ resolver: zodResolver(messageSchema) });
+
+    const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        if (panel === "chat") {
+            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+        }
+    }, [messages.length, panel]);
 
     const handleFormSubmit = (data: MessageFields) => {
         onSendMessage(data);
@@ -324,6 +524,7 @@ const RoomSidePanel = ({
                                 </div>
                             </div>
                         ))}
+                        <div ref={messagesEndRef} />
                     </div>
 
                     <form
@@ -364,10 +565,15 @@ const RoomSidePanel = ({
                     name={name}
                     isHost={isHost}
                     isDemo={isDemo}
-                    meeting={meeting}
                     micOn={micOn}
                     copied={copied}
+                    liveParticipants={liveParticipants}
+                    waitingCount={waitingCount}
                     onCopy={onCopy}
+                    onMuteParticipant={onMuteParticipant}
+                    onMuteAllParticipants={onMuteAllParticipants}
+                    onKickParticipant={onKickParticipant}
+                    onOpenWaitingRoom={onOpenWaitingRoom}
                 />
             ) : (
                 <DetailsPanel
@@ -379,6 +585,7 @@ const RoomSidePanel = ({
                     copied={copied}
                     onCopy={onCopy}
                     onToggleGuestAccess={onToggleGuestAccess}
+                    onUpdateSettings={onUpdateSettings}
                 />
             )}
         </aside>

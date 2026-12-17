@@ -122,7 +122,7 @@ const Signup = () => {
                             <Input
                                 id="signup-password"
                                 type="password"
-                                placeholder="At least 6 characters"
+                                placeholder="At least 8 characters"
                                 autoComplete="new-password"
                                 errorId="signup-password-error"
                                 hasError={!!errors.password}

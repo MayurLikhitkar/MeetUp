@@ -22,6 +22,8 @@ interface RoomControlsProps {
     panel: "chat" | "people" | "info" | null;
     isDemo: boolean;
     participantCount?: number;
+    waitingCount?: number;
+    unreadChatCount?: number;
     onToggleMic: () => void;
     onToggleCamera: () => void;
     onToggleSharing: () => void;
@@ -37,6 +39,8 @@ const RoomControls = ({
     panel,
     isDemo,
     participantCount = 1,
+    waitingCount = 0,
+    unreadChatCount = 0,
     onToggleMic,
     onToggleCamera,
     onToggleSharing,
@@ -134,6 +138,14 @@ const RoomControls = ({
                     <span className="absolute -top-1 right-0 grid size-3.5 place-items-center rounded-full bg-purple text-[9px] text-white">
                         {isDemo ? 4 : participantCount}
                     </span>
+                    {!isDemo && waitingCount > 0 && (
+                        <span
+                            title={`${waitingCount} waiting for admission`}
+                            className="absolute -bottom-1 right-0 grid size-3.5 place-items-center rounded-full bg-error text-[9px] text-white"
+                        >
+                            {waitingCount}
+                        </span>
+                    )}
                 </Button>
 
                 <Button
@@ -149,6 +161,11 @@ const RoomControls = ({
                     }`}
                 >
                     <FiMessageSquare />
+                    {unreadChatCount > 0 && (
+                        <span className="absolute -top-1 right-0 grid size-3.5 place-items-center rounded-full bg-purple text-[9px] text-white">
+                            {unreadChatCount > 9 ? "9+" : unreadChatCount}
+                        </span>
+                    )}
                 </Button>
 
                 <Button
