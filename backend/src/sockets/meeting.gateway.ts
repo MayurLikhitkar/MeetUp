@@ -3,9 +3,15 @@ import { type Socket, type DefaultEventsMap } from 'socket.io';
 import { z, ZodError } from 'zod';
 import { env } from '../config/env.config.js';
 import Meeting from '../models/meeting.model.js';
-import { markParticipantLeft } from '../services/meetingPresence.service.js';
+import {
+    endMeetingIfAbandoned,
+    markParticipantLeft,
+    markParticipantRejoined,
+} from '../services/meetingPresence.service.js';
 import type { IMeetingSettings } from '../types/meeting.types.js';
+import { getHandshakeIp } from '../utils/clientIp.js';
 import logger from '../utils/logger.js';
+import { logErr, socketLog } from '../utils/socketLogger.js';
 import type { AppServer, SocketData } from '../utils/socket.js';
 
 type AppSocket = Socket<
@@ -23,12 +29,16 @@ export interface RoomParticipant {
     guestId?: string;
     isHost: boolean;
     status: ParticipantStatus;
+    micOn: boolean;
+    cameraOn: boolean;
 }
 
 export interface PublicParticipant {
     socketId: string;
     displayName: string;
     isHost: boolean;
+    micOn: boolean;
+    cameraOn: boolean;
 }
 
 export interface WaitingParticipant {
@@ -48,6 +58,15 @@ const admittedIdentities = new Map<string, Set<string>>();
 
 // Best-effort IP deterrent for kicked guests per active meeting (not a guarantee under shared NAT/IP rotation)
 const kickedIps = new Map<string, Set<string>>();
+
+// Temporary cooldown after host denies a waiting participant: meetingCode -> Map<identityKey, expiresAt>
+const MAX_WAITING_PER_ROOM = 50;
+const DENY_COOLDOWN_MS = 30_000;
+const deniedIdentities = new Map<string, Map<string, number>>();
+
+// Delayed cleanup timers for rooms that became empty (60s grace period before ending in Mongo)
+const ABANDON_TIMEOUT_MS = 60_000;
+const abandonTimers = new Map<string, NodeJS.Timeout>();
 
 // Active screen sharer per room: meetingCode -> socketId
 const activeSharers = new Map<string, string>();
@@ -79,6 +98,8 @@ const joinMeetingPayloadSchema = z.object({
         .min(1, 'Display name is required')
         .max(100, 'Display name cannot exceed 100 characters'),
     guestId: z.string().trim().max(100).optional(),
+    micOn: z.boolean().optional().default(true),
+    cameraOn: z.boolean().optional().default(true),
 });
 
 const emptyPayloadSchema = z.undefined().optional();
@@ -142,7 +163,7 @@ function addToScopedSet(
 }
 
 function getSocketIp(socket: AppSocket): string {
-    return socket.handshake.address;
+    return getHandshakeIp(socket.handshake);
 }
 
 function areAdmittedPeers(aSocketId: string, bSocketId: string): boolean {
@@ -166,6 +187,30 @@ function getAdmittedCount(room: Map<string, RoomParticipant> | undefined): numbe
     return count;
 }
 
+function getWaitingCount(room: Map<string, RoomParticipant> | undefined): number {
+    if (!room) return 0;
+    let count = 0;
+    for (const entry of room.values()) {
+        if (entry.status === 'waiting') count += 1;
+    }
+    return count;
+}
+
+function cancelAbandonTimer(meetingCode: string): void {
+    const timer = abandonTimers.get(meetingCode);
+    if (timer) {
+        clearTimeout(timer);
+        abandonTimers.delete(meetingCode);
+    }
+}
+
+export function clearAbandonTimers(): void {
+    for (const timer of abandonTimers.values()) {
+        clearTimeout(timer);
+    }
+    abandonTimers.clear();
+}
+
 function getAdmittedParticipants(
     room: Map<string, RoomParticipant>,
     excludeSocketId?: string
@@ -177,6 +222,8 @@ function getAdmittedParticipants(
                 socketId: id,
                 displayName: entry.displayName,
                 isHost: entry.isHost,
+                micOn: entry.micOn,
+                cameraOn: entry.cameraOn,
             });
         }
     }
@@ -227,10 +274,12 @@ function addParticipant(
 }
 
 function clearRoomState(meetingCode: string): void {
+    cancelAbandonTimer(meetingCode);
     rooms.delete(meetingCode);
     kickedIdentities.delete(meetingCode);
     admittedIdentities.delete(meetingCode);
     kickedIps.delete(meetingCode);
+    deniedIdentities.delete(meetingCode);
     activeSharers.delete(meetingCode);
     roomSettingsCache.delete(meetingCode);
 }
@@ -294,10 +343,46 @@ export async function closeRoom(io: AppServer, meetingCode: string): Promise<voi
             const targetSocket = io.sockets.sockets.get(socketId);
             if (targetSocket) {
                 await targetSocket.leave(meetingCode);
+                delete targetSocket.data.meetingCode;
             }
         }
     }
     clearRoomState(meetingCode);
+    logger.info('closeRoom: meeting closed', { event: 'closeRoom', meetingCode });
+}
+
+function scheduleRoomAbandonment(meetingCode: string): void {
+    cancelAbandonTimer(meetingCode);
+    logger.info('abandoned-meeting: timer scheduled', {
+        event: 'abandoned-meeting',
+        meetingCode,
+        delayMs: ABANDON_TIMEOUT_MS,
+    });
+    const timer = setTimeout(() => {
+        abandonTimers.delete(meetingCode);
+        if (!rooms.has(meetingCode)) {
+            logger.info('abandoned-meeting: timer fired', {
+                event: 'abandoned-meeting',
+                meetingCode,
+            });
+            void endMeetingIfAbandoned(meetingCode)
+                .then(() => {
+                    logger.info('abandoned-meeting: meeting ended', {
+                        event: 'abandoned-meeting',
+                        meetingCode,
+                    });
+                })
+                .catch((error) => {
+                    logger.error('abandoned-meeting: failed to end meeting', {
+                        event: 'abandoned-meeting',
+                        meetingCode,
+                        ...logErr(error),
+                    });
+                });
+        }
+    }, ABANDON_TIMEOUT_MS);
+    timer.unref();
+    abandonTimers.set(meetingCode, timer);
 }
 
 async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void> {
@@ -308,9 +393,15 @@ async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void
         }
 
         room.delete(socket.id);
+        delete socket.data.meetingCode;
 
         if (existing.status === 'waiting') {
             emitWaitingRoomUpdate(io, meetingCode);
+            await markParticipantLeft(meetingCode, {
+                ...(existing.userId ? { userId: existing.userId } : {}),
+                ...(existing.guestId ? { guestId: existing.guestId } : {}),
+                endIfEmpty: false,
+            });
         } else {
             await socket.leave(meetingCode);
             if (activeSharers.get(meetingCode) === socket.id) {
@@ -329,7 +420,10 @@ async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void
             });
         }
 
-        deleteRoomIfEmpty(meetingCode, room);
+        if (room.size === 0) {
+            clearRoomState(meetingCode);
+            scheduleRoomAbandonment(meetingCode);
+        }
     }
 }
 
@@ -359,6 +453,7 @@ function getHostContext(
 
 function withSocketValidation<T>(
     socket: AppSocket,
+    eventName: string,
     schema: z.ZodType<T>,
     handler: (data: T, ack?: (...args: unknown[]) => void) => Promise<void> | void
 ) {
@@ -369,13 +464,20 @@ function withSocketValidation<T>(
             await handler(validated, ackFn);
         } catch (error) {
             if (error instanceof ZodError) {
+                socketLog(socket).warn(`${eventName}: validation failed`, {
+                    event: eventName,
+                    paths: error.issues.map((issue) => issue.path.join('.')),
+                });
                 socket.emit('error', {
                     code: 'VALIDATION_ERROR',
                     message: 'Invalid message format',
                     details: error.issues,
                 });
             } else {
-                logger.error('Socket event error', { socketId: socket.id, error });
+                socketLog(socket).error(`${eventName}: handler error`, {
+                    event: eventName,
+                    ...logErr(error),
+                });
                 socket.emit('error', {
                     code: 'INTERNAL_ERROR',
                     message: 'An error occurred',
@@ -389,22 +491,37 @@ export function registerMeetingGateway(io: AppServer): void {
     io.on('connection', (socket) => {
         socket.on(
             'join-meeting',
-            withSocketValidation(socket, joinMeetingPayloadSchema, async ({ meetingCode, displayName, guestId }) => {
+            withSocketValidation(socket, 'join-meeting', joinMeetingPayloadSchema, async ({ meetingCode, displayName, guestId, micOn, cameraOn }) => {
                 const meeting = await Meeting.findOne({ meetingCode })
                     .select('hostId status guestParticipantsAllowed settings')
                     .lean();
 
                 if (!meeting) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'MEETING_NOT_FOUND',
+                    });
                     socket.emit('join-error', { reason: 'MEETING_NOT_FOUND' });
                     return;
                 }
 
                 if (meeting.status === 'ended' || meeting.status === 'cancelled') {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'MEETING_ENDED',
+                    });
                     socket.emit('join-error', { reason: 'MEETING_ENDED' });
                     return;
                 }
 
                 if (!socket.data.user && !meeting.guestParticipantsAllowed) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'GUEST_NOT_ALLOWED',
+                    });
                     socket.emit('join-error', { reason: 'GUEST_NOT_ALLOWED' });
                     return;
                 }
@@ -419,14 +536,35 @@ export function registerMeetingGateway(io: AppServer): void {
                 const clientIp = getSocketIp(socket);
                 if (
                     (identityKey && kickedIdentities.get(meetingCode)?.has(identityKey)) ||
-                    kickedIps.get(meetingCode)?.has(clientIp)
+                    (!socket.data.user && kickedIps.get(meetingCode)?.has(clientIp))
                 ) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'KICKED',
+                    });
                     socket.emit('join-error', { reason: 'KICKED' });
                     return;
                 }
 
+                if (identityKey) {
+                    const deniedUntil = deniedIdentities.get(meetingCode)?.get(identityKey);
+                    if (deniedUntil !== undefined) {
+                        if (Date.now() < deniedUntil) {
+                            socketLog(socket).warn('join-meeting: rejected', {
+                                event: 'join-meeting',
+                                meetingCode,
+                                reason: 'DENIED',
+                            });
+                            socket.emit('join-error', { reason: 'DENIED' });
+                            return;
+                        }
+                        deniedIdentities.get(meetingCode)?.delete(identityKey);
+                    }
+                }
+
                 const isHost = Boolean(
-                    socket.data.user && meeting.hostId.toString() === socket.data.user.userId
+                    meeting.hostId.toString() === socket.data.user?.userId
                 );
                 const wasPreviouslyAdmitted = Boolean(
                     identityKey && admittedIdentities.get(meetingCode)?.has(identityKey)
@@ -435,45 +573,94 @@ export function registerMeetingGateway(io: AppServer): void {
                     meeting.settings?.waitingRoom && !isHost && !wasPreviouslyAdmitted
                 );
 
+                // Evict stale same-identity entries before capacity check (without deleting room state)
                 const existingRoom = rooms.get(meetingCode);
-                const alreadyRegistered = Boolean(
-                    existingRoom?.has(socket.id) ||
-                        (identityKey &&
-                            Array.from(existingRoom?.values() ?? []).some(
-                                (p) =>
-                                    p.status === 'admitted' &&
-                                    getIdentityKey(p.userId, p.guestId) === identityKey
-                            ))
-                );
+                if (existingRoom && identityKey) {
+                    for (const [oldSocketId, oldEntry] of Array.from(existingRoom.entries())) {
+                        if (oldSocketId === socket.id) continue;
+                        if (getIdentityKey(oldEntry.userId, oldEntry.guestId) !== identityKey) continue;
+
+                        existingRoom.delete(oldSocketId);
+                        if (oldEntry.status === 'admitted') {
+                            if (activeSharers.get(meetingCode) === oldSocketId) {
+                                activeSharers.delete(meetingCode);
+                                io.to(meetingCode).emit('participant-screen-share', {
+                                    socketId: oldSocketId,
+                                    sharing: false,
+                                });
+                            }
+                            io.to(meetingCode).emit('participant-left', { socketId: oldSocketId });
+                        }
+                        socketLog(socket).info('join-meeting: evicted same-identity socket', {
+                            event: 'join-meeting',
+                            meetingCode,
+                            evictedSocketId: oldSocketId,
+                        });
+                        io.sockets.sockets.get(oldSocketId)?.disconnect(true);
+                    }
+                }
+
+                if (shouldWait && getWaitingCount(existingRoom) >= MAX_WAITING_PER_ROOM) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'WAITING_ROOM_FULL',
+                    });
+                    socket.emit('join-error', { reason: 'WAITING_ROOM_FULL' });
+                    return;
+                }
+
                 if (
                     !shouldWait &&
-                    !alreadyRegistered &&
                     getAdmittedCount(existingRoom) >= env.MAX_PARTICIPANTS_PER_ROOM
                 ) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'ROOM_FULL',
+                    });
                     socket.emit('join-error', { reason: 'ROOM_FULL' });
                     return;
                 }
 
                 // Ensure a socket switching rooms doesn't leave stale presence behind
                 await removeParticipant(io, socket);
+                cancelAbandonTimer(meetingCode);
 
                 const participant: RoomParticipant = {
                     displayName,
                     isHost,
                     status: shouldWait ? 'waiting' : 'admitted',
+                    micOn,
+                    cameraOn,
                     ...(socket.data.user ? { userId: socket.data.user.userId } : {}),
                     ...(resolvedGuestId ? { guestId: resolvedGuestId } : {}),
                 };
 
                 const existingParticipants = addParticipant(meetingCode, socket.id, participant);
+                socket.data.meetingCode = meetingCode;
 
                 if (shouldWait) {
+                    socketLog(socket).info('join-meeting: waiting', {
+                        event: 'join-meeting',
+                        status: 'waiting',
+                        isHost,
+                    });
                     socket.emit('waiting-for-admission');
                     emitWaitingRoomUpdate(io, meetingCode);
                     return;
                 }
 
                 await socket.join(meetingCode);
+                await markParticipantRejoined(meetingCode, {
+                    ...(socket.data.user?.userId ? { userId: socket.data.user.userId } : {}),
+                    ...(resolvedGuestId ? { guestId: resolvedGuestId } : {}),
+                });
+                socketLog(socket).info('join-meeting: admitted', {
+                    event: 'join-meeting',
+                    status: 'admitted',
+                    isHost,
+                });
                 socket.emit('existing-participants', existingParticipants);
                 if (!isHost && meeting.settings?.muteOnEntry) {
                     socket.emit('force-mute');
@@ -482,6 +669,8 @@ export function registerMeetingGateway(io: AppServer): void {
                     socketId: socket.id,
                     displayName,
                     isHost,
+                    micOn,
+                    cameraOn,
                 });
 
                 if (isHost) {
@@ -496,15 +685,27 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'admit-participant',
-            withSocketValidation(socket, targetSocketPayloadSchema, async ({ socketId: targetSocketId }) => {
+            withSocketValidation(socket, 'admit-participant', targetSocketPayloadSchema, async ({ socketId: targetSocketId }) => {
                 const ctx = getHostContext(socket.id);
-                if (!ctx) return;
+                if (!ctx) {
+                    socketLog(socket).warn('admit-participant: forbidden (non-host)', {
+                        event: 'admit-participant',
+                        targetSocketId,
+                    });
+                    return;
+                }
 
                 const { meetingCode, room } = ctx;
                 const target = room.get(targetSocketId);
-                if (!target || target.status !== 'waiting') return;
+                if (target?.status !== 'waiting') return;
 
                 if (getAdmittedCount(room) >= env.MAX_PARTICIPANTS_PER_ROOM) {
+                    socketLog(socket).warn('admit-participant: failed', {
+                        event: 'admit-participant',
+                        targetSocketId,
+                        targetUserId: target.userId ?? null,
+                        reason: 'ROOM_FULL',
+                    });
                     socket.emit('admit-failed', { reason: 'ROOM_FULL' });
                     return;
                 }
@@ -519,7 +720,12 @@ export function registerMeetingGateway(io: AppServer): void {
 
                 const targetSocket = io.sockets.sockets.get(targetSocketId);
                 if (targetSocket) {
+                    targetSocket.data.meetingCode = meetingCode;
                     await targetSocket.join(meetingCode);
+                    await markParticipantRejoined(meetingCode, {
+                        ...(target.userId ? { userId: target.userId } : {}),
+                        ...(target.guestId ? { guestId: target.guestId } : {}),
+                    });
                     targetSocket.emit('admission-granted');
                     targetSocket.emit(
                         'existing-participants',
@@ -533,25 +739,63 @@ export function registerMeetingGateway(io: AppServer): void {
                         socketId: targetSocketId,
                         displayName: target.displayName,
                         isHost: target.isHost,
+                        micOn: target.micOn,
+                        cameraOn: target.cameraOn,
                     });
                 }
 
+                socketLog(socket).info('admit-participant: admitted', {
+                    event: 'admit-participant',
+                    targetSocketId,
+                    targetUserId: target.userId ?? null,
+                });
                 emitWaitingRoomUpdate(io, meetingCode);
             })
         );
 
         socket.on(
             'deny-participant',
-            withSocketValidation(socket, targetSocketPayloadSchema, ({ socketId: targetSocketId }) => {
+            withSocketValidation(socket, 'deny-participant', targetSocketPayloadSchema, async ({ socketId: targetSocketId }) => {
                 const ctx = getHostContext(socket.id);
-                if (!ctx) return;
+                if (!ctx) {
+                    socketLog(socket).warn('deny-participant: forbidden (non-host)', {
+                        event: 'deny-participant',
+                        targetSocketId,
+                    });
+                    return;
+                }
 
                 const { meetingCode, room } = ctx;
                 const target = room.get(targetSocketId);
-                if (!target || target.status !== 'waiting') return;
+                if (target?.status !== 'waiting') return;
 
                 room.delete(targetSocketId);
+                const targetIdentityKey = getIdentityKey(target.userId, target.guestId);
+                if (targetIdentityKey) {
+                    let deniedMap = deniedIdentities.get(meetingCode);
+                    if (!deniedMap) {
+                        deniedMap = new Map<string, number>();
+                        deniedIdentities.set(meetingCode, deniedMap);
+                    }
+                    deniedMap.set(targetIdentityKey, Date.now() + DENY_COOLDOWN_MS);
+                }
+
+                await markParticipantLeft(meetingCode, {
+                    ...(target.userId ? { userId: target.userId } : {}),
+                    ...(target.guestId ? { guestId: target.guestId } : {}),
+                    endIfEmpty: false,
+                });
+
+                const targetSocket = io.sockets.sockets.get(targetSocketId);
+                if (targetSocket) {
+                    delete targetSocket.data.meetingCode;
+                }
                 io.to(targetSocketId).emit('admission-denied');
+                socketLog(socket).info('deny-participant: denied', {
+                    event: 'deny-participant',
+                    targetSocketId,
+                    targetUserId: target.userId ?? null,
+                });
                 emitWaitingRoomUpdate(io, meetingCode);
                 deleteRoomIfEmpty(meetingCode, room);
             })
@@ -559,36 +803,64 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'mute-participant',
-            withSocketValidation(socket, targetSocketPayloadSchema, ({ socketId: targetSocketId }) => {
+            withSocketValidation(socket, 'mute-participant', targetSocketPayloadSchema, ({ socketId: targetSocketId }) => {
                 const ctx = getHostContext(socket.id);
-                if (!ctx) return;
+                if (!ctx) {
+                    socketLog(socket).warn('mute-participant: forbidden (non-host)', {
+                        event: 'mute-participant',
+                        targetSocketId,
+                    });
+                    return;
+                }
 
                 const target = ctx.room.get(targetSocketId);
-                if (!target || target.status !== 'admitted' || targetSocketId === socket.id) return;
+                if (target?.status !== 'admitted' || targetSocketId === socket.id) return;
 
                 io.to(targetSocketId).emit('force-mute');
+                socketLog(socket).info('mute-participant: muted', {
+                    event: 'mute-participant',
+                    targetSocketId,
+                    targetUserId: target.userId ?? null,
+                });
             })
         );
 
         socket.on(
             'mute-all-participants',
-            withSocketValidation(socket, emptyPayloadSchema, () => {
+            withSocketValidation(socket, 'mute-all-participants', emptyPayloadSchema, () => {
                 const ctx = getHostContext(socket.id);
-                if (!ctx) return;
+                if (!ctx) {
+                    socketLog(socket).warn('mute-all-participants: forbidden (non-host)', {
+                        event: 'mute-all-participants',
+                    });
+                    return;
+                }
 
+                let mutedCount = 0;
                 for (const [id, entry] of ctx.room.entries()) {
                     if (!entry.isHost && entry.status === 'admitted') {
                         io.to(id).emit('force-mute');
+                        mutedCount += 1;
                     }
                 }
+                socketLog(socket).info('mute-all-participants: muted all', {
+                    event: 'mute-all-participants',
+                    mutedCount,
+                });
             })
         );
 
         socket.on(
             'kick-participant',
-            withSocketValidation(socket, targetSocketPayloadSchema, ({ socketId: targetSocketId }) => {
+            withSocketValidation(socket, 'kick-participant', targetSocketPayloadSchema, ({ socketId: targetSocketId }) => {
                 const ctx = getHostContext(socket.id);
-                if (!ctx) return;
+                if (!ctx) {
+                    socketLog(socket).warn('kick-participant: forbidden (non-host)', {
+                        event: 'kick-participant',
+                        targetSocketId,
+                    });
+                    return;
+                }
 
                 const { meetingCode, room } = ctx;
                 const target = room.get(targetSocketId);
@@ -600,9 +872,17 @@ export function registerMeetingGateway(io: AppServer): void {
                     admittedIdentities.get(meetingCode)?.delete(identityKey);
                 }
 
+                socketLog(socket).info('kick-participant: kicked', {
+                    event: 'kick-participant',
+                    targetSocketId,
+                    targetUserId: target.userId ?? null,
+                });
+
                 const targetSocket = io.sockets.sockets.get(targetSocketId);
                 if (targetSocket) {
-                    addToScopedSet(kickedIps, meetingCode, getSocketIp(targetSocket));
+                    if (!target.userId) {
+                        addToScopedSet(kickedIps, meetingCode, getSocketIp(targetSocket));
+                    }
                     targetSocket.emit('kicked');
                     targetSocket.disconnect(true);
                 }
@@ -611,7 +891,8 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'leave-meeting',
-            withSocketValidation(socket, emptyPayloadSchema, async () => {
+            withSocketValidation(socket, 'leave-meeting', emptyPayloadSchema, async () => {
+                socketLog(socket).info('leave-meeting', { event: 'leave-meeting' });
                 await removeParticipant(io, socket);
             })
         );
@@ -619,8 +900,14 @@ export function registerMeetingGateway(io: AppServer): void {
         for (const eventName of ['webrtc-offer', 'webrtc-answer'] as const) {
             socket.on(
                 eventName,
-                withSocketValidation(socket, webrtcSdpPayloadSchema, ({ to, sdp }) => {
-                    if (!areAdmittedPeers(socket.id, to) || !io.sockets.sockets.has(to)) return;
+                withSocketValidation(socket, eventName, webrtcSdpPayloadSchema, ({ to, sdp }) => {
+                    if (!areAdmittedPeers(socket.id, to) || !io.sockets.sockets.has(to)) {
+                        socketLog(socket).debug(`${eventName}: dropped (peers not admitted)`, {
+                            event: eventName,
+                            targetSocketId: to,
+                        });
+                        return;
+                    }
                     io.to(to).emit(eventName, { from: socket.id, sdp });
                 })
             );
@@ -628,20 +915,35 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'webrtc-ice-candidate',
-            withSocketValidation(socket, webrtcIceCandidatePayloadSchema, ({ to, candidate }) => {
-                if (!areAdmittedPeers(socket.id, to) || !io.sockets.sockets.has(to)) return;
+            withSocketValidation(socket, 'webrtc-ice-candidate', webrtcIceCandidatePayloadSchema, ({ to, candidate }) => {
+                if (!areAdmittedPeers(socket.id, to) || !io.sockets.sockets.has(to)) {
+                    socketLog(socket).debug('webrtc-ice-candidate: dropped (peers not admitted)', {
+                        event: 'webrtc-ice-candidate',
+                        targetSocketId: to,
+                    });
+                    return;
+                }
                 io.to(to).emit('webrtc-ice-candidate', { from: socket.id, candidate });
             })
         );
 
         socket.on(
             'media-state-changed',
-            withSocketValidation(socket, mediaStateChangedPayloadSchema, ({ micOn, cameraOn }) => {
+            withSocketValidation(socket, 'media-state-changed', mediaStateChangedPayloadSchema, ({ micOn, cameraOn }) => {
                 const meetingCode = getSocketMeetingCode(socket.id);
                 if (!meetingCode) return;
 
                 const entry = rooms.get(meetingCode)?.get(socket.id);
-                if (!entry || entry.status !== 'admitted') return;
+                if (entry?.status !== 'admitted') return;
+
+                entry.micOn = micOn;
+                entry.cameraOn = cameraOn;
+
+                socketLog(socket).debug('media-state-changed', {
+                    event: 'media-state-changed',
+                    micOn,
+                    cameraOn,
+                });
 
                 socket.to(meetingCode).emit('participant-media-changed', {
                     socketId: socket.id,
@@ -653,23 +955,36 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'chat-message',
-            withSocketValidation(socket, chatMessagePayloadSchema, async ({ text }) => {
+            withSocketValidation(socket, 'chat-message', chatMessagePayloadSchema, async ({ text }) => {
                 const meetingCode = getSocketMeetingCode(socket.id);
                 if (!meetingCode) return;
 
                 const sender = rooms.get(meetingCode)?.get(socket.id);
-                if (!sender || sender.status !== 'admitted') return;
+                if (sender?.status !== 'admitted') return;
 
                 const settings = await getRoomSettings(meetingCode);
                 if (!settings.allowChat) {
+                    socketLog(socket).warn('chat-message: rejected', {
+                        event: 'chat-message',
+                        reason: 'CHAT_DISABLED',
+                    });
                     socket.emit('chat-error', { reason: 'CHAT_DISABLED' });
                     return;
                 }
 
                 if (!consumeChatToken(socket.id)) {
+                    socketLog(socket).warn('chat-message: rejected', {
+                        event: 'chat-message',
+                        reason: 'RATE_LIMITED',
+                    });
                     socket.emit('chat-error', { reason: 'RATE_LIMITED' });
                     return;
                 }
+
+                socketLog(socket).debug('chat-message', {
+                    event: 'chat-message',
+                    length: text.length,
+                });
 
                 // Ephemeral in-call chat: messages are intentionally not persisted to MongoDB
                 io.to(meetingCode).emit('chat-message', {
@@ -684,7 +999,7 @@ export function registerMeetingGateway(io: AppServer): void {
 
         socket.on(
             'screen-share-state',
-            withSocketValidation(socket, screenShareStatePayloadSchema, async ({ sharing }, ack) => {
+            withSocketValidation(socket, 'screen-share-state', screenShareStatePayloadSchema, async ({ sharing }, ack) => {
                 const meetingCode = getSocketMeetingCode(socket.id);
                 if (!meetingCode) {
                     ack?.({ ok: false, reason: 'NOT_IN_MEETING' });
@@ -692,7 +1007,7 @@ export function registerMeetingGateway(io: AppServer): void {
                 }
 
                 const sender = rooms.get(meetingCode)?.get(socket.id);
-                if (!sender || sender.status !== 'admitted') {
+                if (sender?.status !== 'admitted') {
                     ack?.({ ok: false, reason: 'NOT_ADMITTED' });
                     return;
                 }
@@ -700,6 +1015,10 @@ export function registerMeetingGateway(io: AppServer): void {
                 if (sharing) {
                     const settings = await getRoomSettings(meetingCode);
                     if (!sender.isHost && !settings.allowScreenShare) {
+                        socketLog(socket).warn('screen-share-state: denied', {
+                            event: 'screen-share-state',
+                            reason: 'SCREEN_SHARE_DISABLED',
+                        });
                         socket.emit('screen-share-denied', { reason: 'SCREEN_SHARE_DISABLED' });
                         ack?.({ ok: false, reason: 'SCREEN_SHARE_DISABLED' });
                         return;
@@ -707,12 +1026,17 @@ export function registerMeetingGateway(io: AppServer): void {
 
                     const currentSharer = activeSharers.get(meetingCode);
                     if (currentSharer && currentSharer !== socket.id && !sender.isHost) {
+                        socketLog(socket).warn('screen-share-state: denied', {
+                            event: 'screen-share-state',
+                            reason: 'ALREADY_SHARING',
+                        });
                         socket.emit('screen-share-denied', { reason: 'ALREADY_SHARING' });
                         ack?.({ ok: false, reason: 'ALREADY_SHARING' });
                         return;
                     }
 
                     if (currentSharer && currentSharer !== socket.id && sender.isHost) {
+                        io.to(currentSharer).emit('force-stop-share');
                         socket.to(meetingCode).emit('participant-screen-share', {
                             socketId: currentSharer,
                             sharing: false,
@@ -723,6 +1047,11 @@ export function registerMeetingGateway(io: AppServer): void {
                 } else if (activeSharers.get(meetingCode) === socket.id) {
                     activeSharers.delete(meetingCode);
                 }
+
+                socketLog(socket).info(`screen-share-state: ${sharing ? 'started' : 'stopped'}`, {
+                    event: 'screen-share-state',
+                    sharing,
+                });
 
                 socket.to(meetingCode).emit('participant-screen-share', {
                     socketId: socket.id,
@@ -737,9 +1066,9 @@ export function registerMeetingGateway(io: AppServer): void {
             try {
                 await removeParticipant(io, socket);
             } catch (error) {
-                logger.error('Error cleaning up socket on disconnect', {
-                    socketId: socket.id,
-                    error,
+                socketLog(socket).error('disconnect: cleanup error', {
+                    event: 'disconnect',
+                    ...logErr(error),
                 });
             }
         });

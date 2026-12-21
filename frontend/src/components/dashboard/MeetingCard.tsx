@@ -25,7 +25,7 @@ const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProp
     const isInactive = meeting.status === "ended" || meeting.status === "cancelled";
     const participantCount = meeting.participants?.length || 1;
     const statusBadge = 
-        isDemo || meeting.id === "demo"
+        isDemo || meeting._id === "demo"
             ? { label: "Demo room", className: "bg-success-light/30 text-success-dark" }
             : STATUS_BADGE_MAP[meeting.status] ?? STATUS_BADGE_MAP.ongoing;
 

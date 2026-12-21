@@ -52,8 +52,12 @@ export const optionalAuthenticate = (
     if (typeof token === 'string' && token.length > 0) {
         try {
             request.user = verifyAccessToken(token);
-        } catch {
-            // Treat invalid/expired token as guest on optional routes
+        } catch (error) {
+            if (!(error instanceof jwt.TokenExpiredError)) {
+                logger.debug(
+                    `Optional auth ignored token: ${error instanceof Error ? error.message : 'unknown error'}`
+                );
+            }
         }
     }
 
@@ -64,12 +68,14 @@ export const authorize = (...allowedRoles: UserRole[]) => {
     return (request: Request, response: Response, next: NextFunction) => {
         if (!request.user) {
             logger.warn('Unauthorized: missing user payload');
-            return response.status(HttpStatus.UNAUTHORIZED).json(errorResponse('Unauthorized', 'Payload Not Found'));
+            response.status(HttpStatus.UNAUTHORIZED).json(errorResponse('Unauthorized', 'Payload Not Found'));
+            return;
         }
 
         if (!allowedRoles.includes(request.user.role)) {
             logger.warn(`Forbidden: role "${request.user.role}" not in [${allowedRoles.join(', ')}]`);
-            return response.status(HttpStatus.FORBIDDEN).json(errorResponse('Access denied', 'Role Not Recognized'));
+            response.status(HttpStatus.FORBIDDEN).json(errorResponse('Access denied', 'Role Not Recognized'));
+            return;
         }
 
         next();

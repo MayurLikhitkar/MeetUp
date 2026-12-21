@@ -16,6 +16,8 @@ export interface UseWebRTCOptions {
     meetingCode: string;
     displayName: string;
     guestId?: string;
+    isHost?: boolean;
+    allowScreenShare?: boolean;
     initialMicOn?: boolean;
     initialCameraOn?: boolean;
     enabled?: boolean;
@@ -42,9 +44,10 @@ export interface UseWebRTCReturn {
     micOn: boolean;
     cameraOn: boolean;
     isScreenSharing: boolean;
+    sharingPeerId: string | null;
     joinError: string | null;
     toggleMic: () => void;
-    toggleCamera: () => void;
+    toggleCamera: () => Promise<void>;
     toggleScreenShare: () => Promise<void>;
     leave: () => void;
     sendMessage: (text: string) => void;
@@ -77,6 +80,8 @@ export function useWebRTC({
     meetingCode,
     displayName,
     guestId,
+    isHost = false,
+    allowScreenShare = false,
     initialMicOn = true,
     initialCameraOn = true,
     enabled = true,
@@ -94,6 +99,7 @@ export function useWebRTC({
     const [micOn, setMicOn] = useState<boolean>(initialMicOn);
     const [cameraOn, setCameraOn] = useState<boolean>(initialCameraOn);
     const [isScreenSharing, setIsScreenSharing] = useState<boolean>(false);
+    const [sharingPeerId, setSharingPeerId] = useState<string | null>(null);
     const [joinError, setJoinError] = useState<string | null>(null);
 
     const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -103,14 +109,26 @@ export function useWebRTC({
         ttlMs: number;
     } | null>(null);
     const pendingCandidatesRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+    const offeredPeersRef = useRef<Set<string>>(new Set());
     const iceRestartAttemptedRef = useRef<Set<string>>(new Set());
     const participantsRef = useRef<RemoteParticipant[]>([]);
     const isRefreshingAuthRef = useRef<boolean>(false);
+    const acquiringCameraRef = useRef<boolean>(false);
     const localStreamRef = useRef<MediaStream | null>(null);
     const screenStreamRef = useRef<MediaStream | null>(null);
     const micOnRef = useRef<boolean>(initialMicOn);
     const cameraOnRef = useRef<boolean>(initialCameraOn);
+    const isHostRef = useRef<boolean>(isHost);
+    const allowScreenShareRef = useRef<boolean>(allowScreenShare);
     const hasLeftRef = useRef<boolean>(false);
+
+    useEffect(() => {
+        isHostRef.current = isHost;
+    }, [isHost]);
+
+    useEffect(() => {
+        allowScreenShareRef.current = allowScreenShare;
+    }, [allowScreenShare]);
 
     const stopScreenShare = useCallback(async () => {
         const screenStream = screenStreamRef.current;
@@ -143,6 +161,7 @@ export function useWebRTC({
         }
         peersRef.current.clear();
         pendingCandidatesRef.current.clear();
+        offeredPeersRef.current.clear();
         iceRestartAttemptedRef.current.clear();
         participantsRef.current = [];
 
@@ -174,6 +193,7 @@ export function useWebRTC({
         setRemoteStreams({});
         setParticipants([]);
         setWaitingParticipants([]);
+        setSharingPeerId(null);
         setIsScreenSharing(false);
     }, [cleanupResources]);
 
@@ -244,16 +264,41 @@ export function useWebRTC({
         }
     }, []);
 
-    const toggleCamera = useCallback(() => {
+    const toggleCamera = useCallback(async () => {
         const nextCameraOn = !cameraOnRef.current;
-        cameraOnRef.current = nextCameraOn;
-        setCameraOn(nextCameraOn);
 
-        if (localStreamRef.current) {
+        if (nextCameraOn && !localStreamRef.current?.getVideoTracks()[0]) {
+            if (acquiringCameraRef.current) return;
+            acquiringCameraRef.current = true;
+            try {
+                const videoStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const videoTrack = videoStream.getVideoTracks()[0];
+                if (!videoTrack) return;
+
+                if (localStreamRef.current) {
+                    localStreamRef.current.addTrack(videoTrack);
+                } else {
+                    localStreamRef.current = new MediaStream([videoTrack]);
+                }
+                setLocalStream(localStreamRef.current);
+
+                if (!screenStreamRef.current) {
+                    await replaceVideoTrackForPeers(peersRef.current, videoTrack);
+                }
+            } catch {
+                toast.error('Could not access camera');
+                return;
+            } finally {
+                acquiringCameraRef.current = false;
+            }
+        } else if (localStreamRef.current) {
             for (const track of localStreamRef.current.getVideoTracks()) {
                 track.enabled = nextCameraOn;
             }
         }
+
+        cameraOnRef.current = nextCameraOn;
+        setCameraOn(nextCameraOn);
 
         const socket = getSocket();
         if (socket.connected) {
@@ -270,6 +315,11 @@ export function useWebRTC({
             return;
         }
 
+        if (!isHostRef.current && !allowScreenShareRef.current) {
+            toast.error('Screen sharing is disabled by the host');
+            return;
+        }
+
         const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
         const screenTrack = screenStream.getVideoTracks()[0];
         if (!screenTrack) {
@@ -282,9 +332,15 @@ export function useWebRTC({
         const socket = getSocket();
         if (socket.connected) {
             const ackResult = await new Promise<{ ok: boolean; reason?: string }>((resolve) => {
-                socket.emit('screen-share-state', { sharing: true }, (res) => {
-                    resolve(res);
-                });
+                socket
+                    .timeout(5000)
+                    .emit('screen-share-state', { sharing: true }, (err, res) => {
+                        if (err) {
+                            resolve({ ok: false, reason: 'TIMEOUT' });
+                            return;
+                        }
+                        resolve(res);
+                    });
             });
 
             if (!ackResult.ok) {
@@ -294,7 +350,9 @@ export function useWebRTC({
                 toast.error(
                     ackResult.reason === 'ALREADY_SHARING'
                         ? 'Someone else is already sharing their screen'
-                        : 'Screen sharing is disabled by the host'
+                        : ackResult.reason === 'TIMEOUT'
+                            ? 'Screen share request timed out'
+                            : 'Screen sharing is disabled by the host'
                 );
                 return;
             }
@@ -329,7 +387,7 @@ export function useWebRTC({
                 pc.close();
                 peersRef.current.delete(peerId);
             }
-            pendingCandidatesRef.current.delete(peerId);
+            offeredPeersRef.current.delete(peerId);
             iceRestartAttemptedRef.current.delete(peerId);
         };
 
@@ -340,7 +398,7 @@ export function useWebRTC({
             }
 
             try {
-                const res = await fetchIceServers();
+                const res = await fetchIceServers(meetingCode);
                 if (res.success && res.data?.iceServers?.length) {
                     const ttlMs = (res.data.ttlSeconds ?? 3600) * 1000;
                     iceCacheRef.current = {
@@ -400,7 +458,7 @@ export function useWebRTC({
                 }
                 if (state !== 'failed') return;
 
-                if (!iceRestartAttemptedRef.current.has(peerId)) {
+                if (offeredPeersRef.current.has(peerId) && !iceRestartAttemptedRef.current.has(peerId)) {
                     iceRestartAttemptedRef.current.add(peerId);
                     void (async () => {
                         try {
@@ -449,14 +507,19 @@ export function useWebRTC({
         };
 
         const connectToPeer = async (peer: RoomParticipantInfo, iceServers: RTCIceServer[]) => {
-            const pc = createPeerConnection(peer.socketId, iceServers);
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            if (pc.localDescription) {
-                socket.emit('webrtc-offer', {
-                    to: peer.socketId,
-                    sdp: pc.localDescription.toJSON(),
-                });
+            try {
+                const pc = createPeerConnection(peer.socketId, iceServers);
+                const offer = await pc.createOffer();
+                await pc.setLocalDescription(offer);
+                if (pc.localDescription) {
+                    offeredPeersRef.current.add(peer.socketId);
+                    socket.emit('webrtc-offer', {
+                        to: peer.socketId,
+                        sdp: pc.localDescription.toJSON(),
+                    });
+                }
+            } catch (error) {
+                console.error('Failed to create WebRTC offer', { peerId: peer.socketId, error });
             }
         };
 
@@ -466,12 +529,14 @@ export function useWebRTC({
             for (const existingPeerId of Array.from(peersRef.current.keys())) {
                 closePeerConnection(existingPeerId);
             }
+            pendingCandidatesRef.current.clear();
             setRemoteStreams({});
+            setSharingPeerId(null);
 
             const nextParticipants = existing.map((p) => ({
                 ...p,
-                micOn: true,
-                cameraOn: true,
+                micOn: p.micOn ?? true,
+                cameraOn: p.cameraOn ?? true,
             }));
             participantsRef.current = nextParticipants;
             setParticipants(nextParticipants);
@@ -485,7 +550,14 @@ export function useWebRTC({
                 if (prev.some((p) => p.socketId === participant.socketId)) {
                     return prev;
                 }
-                const next = [...prev, { ...participant, micOn: true, cameraOn: true }];
+                const next = [
+                    ...prev,
+                    {
+                        ...participant,
+                        micOn: participant.micOn ?? true,
+                        cameraOn: participant.cameraOn ?? true,
+                    },
+                ];
                 participantsRef.current = next;
                 return next;
             });
@@ -498,21 +570,25 @@ export function useWebRTC({
             from: string;
             sdp: RTCSessionDescriptionInit;
         }) => {
-            let pc = peersRef.current.get(from);
-            if (!pc) {
-                const iceServers = await ensureIceServers();
-                pc = createPeerConnection(from, iceServers);
-            }
-            await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-            await flushPendingCandidates(from, pc);
+            try {
+                let pc = peersRef.current.get(from);
+                if (!pc) {
+                    const iceServers = await ensureIceServers();
+                    pc = createPeerConnection(from, iceServers);
+                }
+                await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+                await flushPendingCandidates(from, pc);
 
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            if (pc.localDescription) {
-                socket.emit('webrtc-answer', {
-                    to: from,
-                    sdp: pc.localDescription.toJSON(),
-                });
+                const answer = await pc.createAnswer();
+                await pc.setLocalDescription(answer);
+                if (pc.localDescription) {
+                    socket.emit('webrtc-answer', {
+                        to: from,
+                        sdp: pc.localDescription.toJSON(),
+                    });
+                }
+            } catch (error) {
+                console.error('Failed to handle WebRTC offer', { from, error });
             }
         };
 
@@ -523,11 +599,15 @@ export function useWebRTC({
             from: string;
             sdp: RTCSessionDescriptionInit;
         }) => {
-            const pc = peersRef.current.get(from);
-            if (!pc) return;
+            try {
+                const pc = peersRef.current.get(from);
+                if (!pc) return;
 
-            await pc.setRemoteDescription(new RTCSessionDescription(sdp));
-            await flushPendingCandidates(from, pc);
+                await pc.setRemoteDescription(new RTCSessionDescription(sdp));
+                await flushPendingCandidates(from, pc);
+            } catch (error) {
+                console.error('Failed to handle WebRTC answer', { from, error });
+            }
         };
 
         const handleIceCandidate = async ({
@@ -537,19 +617,25 @@ export function useWebRTC({
             from: string;
             candidate: RTCIceCandidateInit;
         }) => {
-            const pc = peersRef.current.get(from);
-            if (pc?.remoteDescription) {
-                await pc.addIceCandidate(new RTCIceCandidate(candidate));
-                return;
-            }
+            try {
+                const pc = peersRef.current.get(from);
+                if (pc?.remoteDescription) {
+                    await pc.addIceCandidate(new RTCIceCandidate(candidate));
+                    return;
+                }
 
-            const queue = pendingCandidatesRef.current.get(from) ?? [];
-            queue.push(candidate);
-            pendingCandidatesRef.current.set(from, queue);
+                const queue = pendingCandidatesRef.current.get(from) ?? [];
+                queue.push(candidate);
+                pendingCandidatesRef.current.set(from, queue);
+            } catch (error) {
+                console.error('Failed to handle ICE candidate', { from, error });
+            }
         };
 
         const handleParticipantLeft = ({ socketId }: { socketId: string }) => {
             closePeerConnection(socketId);
+            pendingCandidatesRef.current.delete(socketId);
+            setSharingPeerId((prev) => (prev === socketId ? null : prev));
 
             setRemoteStreams((prev) => {
                 if (!(socketId in prev)) return prev;
@@ -646,7 +732,26 @@ export function useWebRTC({
             );
         };
 
+        const handleParticipantScreenShare = ({
+            socketId,
+            sharing,
+        }: {
+            socketId: string;
+            sharing: boolean;
+        }) => {
+            setSharingPeerId((prev) => {
+                if (sharing) return socketId;
+                return prev === socketId ? null : prev;
+            });
+        };
+
+        const handleForceStopShare = () => {
+            toast('The host stopped your screen share');
+            void stopScreenShare();
+        };
+
         const handleSettingsUpdated = (settings: MeetingSettings) => {
+            allowScreenShareRef.current = settings.allowScreenShare;
             setUpdatedSettings(settings);
         };
 
@@ -669,15 +774,10 @@ export function useWebRTC({
             socket.emit('join-meeting', {
                 meetingCode,
                 displayName,
+                micOn: micOnRef.current,
+                cameraOn: cameraOnRef.current,
                 ...(guestId ? { guestId } : {}),
             });
-
-            if (!micOnRef.current || !cameraOnRef.current) {
-                socket.emit('media-state-changed', {
-                    micOn: micOnRef.current,
-                    cameraOn: cameraOnRef.current,
-                });
-            }
         };
 
         const handleConnect = () => {
@@ -686,6 +786,10 @@ export function useWebRTC({
         };
 
         const handleConnectError = async (err: Error) => {
+            if (err.message === 'TOO_MANY_CONNECTIONS') {
+                toast.error('Too many connections from your network. Please try again shortly.');
+                return;
+            }
             if (err.message !== 'TOKEN_EXPIRED' || isRefreshingAuthRef.current) return;
             isRefreshingAuthRef.current = true;
             try {
@@ -697,6 +801,12 @@ export function useWebRTC({
                 }
             } finally {
                 isRefreshingAuthRef.current = false;
+            }
+        };
+
+        const handleSocketError = ({ code }: { code: string; message?: string }) => {
+            if (code === 'RATE_LIMITED') {
+                toast.error("You're doing that too fast");
             }
         };
 
@@ -721,8 +831,11 @@ export function useWebRTC({
             sock.on('meeting-ended', handleMeetingEnded);
             sock.on('chat-message', handleChatMessage);
             sock.on('chat-error', handleChatError);
+            sock.on('participant-screen-share', handleParticipantScreenShare);
+            sock.on('force-stop-share', handleForceStopShare);
             sock.on('settings-updated', handleSettingsUpdated);
             sock.on('admit-failed', handleAdmitFailed);
+            sock.on('error', handleSocketError);
         };
 
         const detachListeners = (sock: AppSocket) => {
@@ -746,15 +859,18 @@ export function useWebRTC({
             sock.off('meeting-ended', handleMeetingEnded);
             sock.off('chat-message', handleChatMessage);
             sock.off('chat-error', handleChatError);
+            sock.off('participant-screen-share', handleParticipantScreenShare);
+            sock.off('force-stop-share', handleForceStopShare);
             sock.off('settings-updated', handleSettingsUpdated);
             sock.off('admit-failed', handleAdmitFailed);
+            sock.off('error', handleSocketError);
         };
 
         const init = async () => {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
                     audio: true,
-                    video: true,
+                    video: cameraOnRef.current,
                 });
 
                 if (cancelled) {
@@ -795,7 +911,7 @@ export function useWebRTC({
             detachListeners(socket);
             cleanupResources();
         };
-    }, [enabled, meetingCode, displayName, guestId, cleanupResources, leave, setMicEnabled]);
+    }, [enabled, meetingCode, displayName, guestId, cleanupResources, leave, setMicEnabled, stopScreenShare]);
 
     return {
         localStream,
@@ -811,6 +927,7 @@ export function useWebRTC({
         micOn,
         cameraOn,
         isScreenSharing,
+        sharingPeerId,
         joinError,
         toggleMic,
         toggleCamera,

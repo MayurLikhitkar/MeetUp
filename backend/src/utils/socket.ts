@@ -1,14 +1,19 @@
 import type http from 'node:http';
 import { parseCookie } from 'cookie';
 import jwt from 'jsonwebtoken';
-import { Server, type DefaultEventsMap } from 'socket.io';
+import { Server, type DefaultEventsMap, type Socket } from 'socket.io';
 import { allowedOrigins } from '../config/cors.config.js';
+import { env } from '../config/env.config.js';
+import { applySocketRateLimit } from '../middlewares/socketRateLimit.js';
+import { getHandshakeIp } from './clientIp.js';
 import { ACCESS_COOKIE_NAME, verifyAccessToken, type Payload } from './jwt.js';
 import logger from './logger.js';
+import { socketLog } from './socketLogger.js';
 import { registerMeetingGateway } from '../sockets/meeting.gateway.js';
 
 export interface SocketData {
     user: Payload | null;
+    meetingCode?: string;
 }
 
 export type AppServer = Server<
@@ -17,6 +22,19 @@ export type AppServer = Server<
     DefaultEventsMap,
     SocketData
 >;
+
+export type AppSocket = Socket<
+    DefaultEventsMap,
+    DefaultEventsMap,
+    DefaultEventsMap,
+    SocketData
+>;
+
+const connectionCounts = new Map<string, number>();
+
+export function getConnectionCounts(): ReadonlyMap<string, number> {
+    return connectionCounts;
+}
 
 let ioInstance: AppServer | null = null;
 
@@ -30,7 +48,7 @@ export function getIO(): AppServer {
 export function initSocket(httpServer: http.Server): AppServer {
     const io: AppServer = new Server(httpServer, {
         maxHttpBufferSize: 1e6, // 1MB max message size
-        pingTimeout: 60000,
+        pingTimeout: 20000,
         pingInterval: 25000,
         cors: {
             origin(origin, callback) {
@@ -58,6 +76,18 @@ export function initSocket(httpServer: http.Server): AppServer {
             return;
         }
 
+        const ip = getHandshakeIp(socket.handshake);
+        const count = connectionCounts.get(ip) ?? 0;
+        if (count >= env.SOCKET_MAX_CONNECTIONS_PER_IP) {
+            socketLog(socket).warn('connect: IP connection limit exceeded', {
+                event: 'connect',
+                ip,
+                count,
+            });
+            next(new Error('TOO_MANY_CONNECTIONS'));
+            return;
+        }
+
         const cookieHeader = socket.handshake.headers.cookie;
         const token = cookieHeader ? parseCookie(cookieHeader)[ACCESS_COOKIE_NAME] : undefined;
 
@@ -81,17 +111,21 @@ export function initSocket(httpServer: http.Server): AppServer {
     });
 
     io.on('connection', (socket) => {
-        logger.debug('Socket connected', {
-            socketId: socket.id,
-            userId: socket.data.user?.userId ?? null,
-        });
+        const ip = getHandshakeIp(socket.handshake);
+        connectionCounts.set(ip, (connectionCounts.get(ip) ?? 0) + 1);
+        applySocketRateLimit(socket, logger);
+
+        socketLog(socket).debug('connect', { event: 'connect' });
 
         socket.on('disconnect', (reason) => {
-            logger.debug('Socket disconnected', {
-                socketId: socket.id,
-                userId: socket.data.user?.userId ?? null,
-                reason,
-            });
+            const remaining = (connectionCounts.get(ip) ?? 1) - 1;
+            if (remaining <= 0) {
+                connectionCounts.delete(ip);
+            } else {
+                connectionCounts.set(ip, remaining);
+            }
+
+            socketLog(socket).debug('disconnect', { event: 'disconnect', reason });
         });
     });
 

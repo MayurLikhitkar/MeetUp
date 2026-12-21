@@ -151,7 +151,6 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
 
     // Use atomic update with proper handling
     const session = await RefreshSession.startSession();
-    let rotated = false;
 
     try {
         await session.withTransaction(async () => {
@@ -177,7 +176,6 @@ export const refreshAccessToken = asyncHandler(async (req: Request, res: Respons
                 { $set: { tokenHash: hashRefreshToken(newRefreshToken), expiresAt } },
                 { session }
             );
-            rotated = true;
         });
     } catch (error) {
         await session.endSession();

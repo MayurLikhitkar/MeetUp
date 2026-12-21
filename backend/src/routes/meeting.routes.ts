@@ -10,7 +10,7 @@ import {
     endMeeting,
 } from '../controllers/meeting.controller.js';
 import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
-import { createRateLimiter } from '../middlewares/rateLimiter.js';
+import { iceServersLimiter } from '../middlewares/rateLimit.middleware.js';
 import {
     createMeetingSchema,
     joinMeetingSchema,
@@ -22,7 +22,6 @@ import {
 import validateRequest from '../validations/validate.js';
 
 const router = Router();
-const iceServersRateLimiter = createRateLimiter({ windowMs: 60_000, max: 30 });
 
 router.post(
     '/',
@@ -41,7 +40,7 @@ router.get(
 router.get(
     '/ice-servers',
     optionalAuthenticate,
-    iceServersRateLimiter,
+    iceServersLimiter,
     getIceServers
 );
 

@@ -112,12 +112,11 @@ function getParticipantStatusText(isDemo: boolean, activeCount: number): string 
     return activeCount === 1 ? "Just you for now" : `${activeCount} people in this space`;
 }
 
-const JOIN_ERROR_REDIRECTS: Record<string, string> = {
+const JOIN_ERROR_MESSAGES: Record<string, string> = {
     KICKED: "You were removed from this meeting by the host",
     ROOM_FULL: "This meeting room is full",
-};
-
-const JOIN_ERROR_MESSAGES: Record<string, string> = {
+    WAITING_ROOM_FULL: "The waiting room is currently full",
+    DENIED: "Your request to join was denied. Please wait before trying again.",
     GUEST_NOT_ALLOWED: "Guest participants are not allowed in this meeting",
     MEETING_ENDED: "This meeting has ended",
 };
@@ -157,9 +156,10 @@ interface RoomVideoGridProps {
     micOn: boolean;
     cameraOn: boolean;
     sharing: boolean;
+    sharingPeerId: string | null;
     localStream: MediaStream | null;
     displayStream: MediaStream | null;
-    remoteEntries: [string, MediaStream][];
+    remoteStreams: Record<string, MediaStream>;
     participants: RemoteParticipant[];
 }
 
@@ -169,14 +169,15 @@ const RoomVideoGrid = ({
     micOn,
     cameraOn,
     sharing,
+    sharingPeerId,
     localStream,
     displayStream,
-    remoteEntries,
+    remoteStreams,
     participants,
 }: RoomVideoGridProps) => {
     const gridClass = isDemo
         ? "grid-cols-2 grid-rows-2"
-        : getLiveGridClass(remoteEntries.length + 1);
+        : getLiveGridClass(participants.length + 1);
 
     return (
         <div className={`grid min-h-0 flex-1 gap-1.5 md:gap-2.5 ${gridClass}`}>
@@ -232,20 +233,15 @@ const RoomVideoGrid = ({
                 </>
             ) : (
                 <>
-                    {remoteEntries.map(([socketId, stream]) => {
-                        const remoteInfo = participants.find(
-                            (p) => p.socketId === socketId
-                        );
-                        return (
-                            <VideoTile
-                                key={socketId}
-                                stream={stream}
-                                name={remoteInfo?.displayName || "Participant"}
-                                micOn={remoteInfo?.micOn ?? true}
-                                cameraOn={remoteInfo?.cameraOn ?? true}
-                            />
-                        );
-                    })}
+                    {participants.map((p) => (
+                        <VideoTile
+                            key={p.socketId}
+                            stream={remoteStreams[p.socketId] ?? null}
+                            name={p.displayName || "Participant"}
+                            micOn={p.micOn}
+                            cameraOn={p.cameraOn || sharingPeerId === p.socketId}
+                        />
+                    ))}
 
                     <VideoTile
                         stream={sharing ? displayStream : localStream}
@@ -342,13 +338,8 @@ function useRoomExitEffects({
 
     useEffect(() => {
         if (!joinError) return;
-        const redirectMsg = JOIN_ERROR_REDIRECTS[joinError];
-        if (redirectMsg) {
-            toast.error(redirectMsg);
-            void navigate(leaveTarget, { replace: true });
-            return;
-        }
         toast.error(JOIN_ERROR_MESSAGES[joinError] || "Could not join live meeting room");
+        void navigate(leaveTarget, { replace: true });
     }, [joinError, leaveTarget, navigate]);
 
     useEffect(() => {
@@ -517,6 +508,8 @@ const Room = () => {
         meetingCode: code,
         displayName: name,
         guestId,
+        isHost,
+        allowScreenShare: meeting?.settings?.allowScreenShare ?? false,
         initialMicOn,
         initialCameraOn,
         enabled: !isDemo && meeting !== null,
@@ -533,7 +526,21 @@ const Room = () => {
     const [showLeave, setShowLeave] = useState(false);
     const [showWaitingRoom, setShowWaitingRoom] = useState(false);
     const endedByHostSelfRef = useRef(false);
+    const prevWaitingCountRef = useRef(0);
     const leaveTarget = user ? "/dashboard" : "/";
+
+    useEffect(() => {
+        const count = webrtc.waitingParticipants.length;
+        if (isHost && !isDemo && count > prevWaitingCountRef.current) {
+            const newest = webrtc.waitingParticipants[count - 1];
+            toast(
+                newest
+                    ? `${newest.displayName} is waiting to join`
+                    : `${count} participant(s) waiting to join`
+            );
+        }
+        prevWaitingCountRef.current = count;
+    }, [isHost, isDemo, webrtc.waitingParticipants]);
     const { busy, handleToggleGuestAccess, handleUpdateSettings, handleLeave } =
         useRoomActions({
             code,
@@ -570,7 +577,6 @@ const Room = () => {
     const time = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(
         elapsed % 60
     ).padStart(2, "0")}`;
-    const remoteEntries = Object.entries(webrtc.remoteStreams);
     const activeParticipantCount = isDemo ? 4 : webrtc.participants.length + 1;
     const title =
         activeMeeting?.title || (isDemo ? "Team catch-up" : "Your meeting space");
@@ -703,9 +709,10 @@ const Room = () => {
                         micOn={micOn}
                         cameraOn={cameraOn}
                         sharing={sharing}
+                        sharingPeerId={webrtc.sharingPeerId}
                         localStream={webrtc.localStream}
                         displayStream={webrtc.displayStream}
-                        remoteEntries={remoteEntries}
+                        remoteStreams={webrtc.remoteStreams}
                         participants={webrtc.participants}
                     />
 

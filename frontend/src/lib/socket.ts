@@ -6,6 +6,8 @@ export interface RoomParticipantInfo {
     socketId: string;
     displayName: string;
     isHost: boolean;
+    micOn?: boolean;
+    cameraOn?: boolean;
 }
 
 export interface WaitingParticipantInfo {
@@ -46,8 +48,10 @@ export interface ServerToClientEvents {
     'chat-error': (payload: { reason: string }) => void;
     'screen-share-denied': (payload: { reason: string }) => void;
     'participant-screen-share': (payload: { socketId: string; sharing: boolean }) => void;
+    'force-stop-share': () => void;
     'settings-updated': (settings: MeetingSettings) => void;
     'admit-failed': (payload: { reason: string }) => void;
+    'error': (payload: { code: string; message?: string }) => void;
 }
 
 export interface ClientToServerEvents {
@@ -55,6 +59,8 @@ export interface ClientToServerEvents {
         meetingCode: string;
         displayName: string;
         guestId?: string;
+        micOn?: boolean;
+        cameraOn?: boolean;
     }) => void;
     'leave-meeting': () => void;
     'webrtc-offer': (payload: { to: string; sdp: RTCSessionDescriptionInit }) => void;

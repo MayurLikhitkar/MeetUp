@@ -15,6 +15,52 @@ winston.addColors(colors);
 
 const TIMESTAMP_FORMAT = 'YYYY-MM-DD HH:mm:ss';
 
+const REDACTED_KEYS = new Set([
+    'sdp',
+    'candidate',
+    'text',
+    'password',
+    'token',
+    'accesstoken',
+    'refreshtoken',
+    'cookie',
+    'authorization',
+]);
+
+const MAX_REDACT_DEPTH = 5;
+
+function redactValue(value: unknown, depth = 0): unknown {
+    if (value === null || typeof value !== 'object' || depth >= MAX_REDACT_DEPTH) {
+        return value;
+    }
+
+    if (Array.isArray(value)) {
+        return value.map((item) => redactValue(item, depth + 1));
+    }
+
+    const result: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(value)) {
+        if (REDACTED_KEYS.has(key.toLowerCase())) {
+            result[key] = '[REDACTED]';
+        } else {
+            result[key] = redactValue(val, depth + 1);
+        }
+    }
+    return result;
+}
+
+const redact = winston.format((info) => {
+    for (const [key, val] of Object.entries(info)) {
+        if (key === 'level' || key === 'message' || key === 'timestamp') continue;
+        if (REDACTED_KEYS.has(key.toLowerCase())) {
+            info[key] = '[REDACTED]';
+        } else if (val !== null && typeof val === 'object') {
+            info[key] = redactValue(val, 1);
+        }
+    }
+    return info;
+});
+
 // Format for console output (development)
 const consoleFormat = combine(
     winston.format((info) => {
@@ -66,6 +112,7 @@ const transports: transport[] = [
 const logger = winston.createLogger({
     level: process.env.LOG_LEVEL ?? 'info',
     format: combine(
+        redact(),
         errors({ stack: true }),
         timestamp({ format: TIMESTAMP_FORMAT }),
     ),

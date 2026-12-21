@@ -11,8 +11,10 @@ import cookieParser from 'cookie-parser';
 import { env } from './config/env.config.js';
 import { csrfProtection } from './middlewares/csrf.middleware.js';
 import errorHandler from './middlewares/errorHandler.js';
+import { apiLimiter } from './middlewares/rateLimit.middleware.js';
 import type { Payload } from './utils/jwt.js';
 import { allowedOrigins } from './config/cors.config.js';
+import { optionalAuthenticate } from './middlewares/auth.middleware.js';
 
 declare global {
     namespace Express {
@@ -52,12 +54,6 @@ app.use(cookieParser());
 app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: true, limit: '20kb' }));
 
-// app.use('/api', apiLimiter);
-app.use('/api', csrfProtection);
-app.use('/api/auth', authRoutes);
-app.use('/api/meetings', meetingRoutes);
-
-
 // Liveness probe
 app.get('/api/health/live', (_req: Request, res: Response) => {
     return res.status(HttpStatus.OK).json(successResponse(
@@ -75,6 +71,11 @@ app.get('/api/health', (_req: Request, res: Response) => {
             : errorResponse('Service unavailable', { db: false, timestamp: new Date().toISOString() })
     );
 });
+
+app.use('/api', optionalAuthenticate, apiLimiter);
+app.use('/api', csrfProtection);
+app.use('/api/auth', authRoutes);
+app.use('/api/meetings', meetingRoutes);
 
 if (env.NODE_ENV !== 'production') {
     app.get('/', (_req: Request, res: Response) => {

@@ -5,6 +5,7 @@ import connectDB from './config/db.config.js';
 import app from "./app.js";
 import mongoose from "mongoose";
 import { initSocket, type AppServer } from './utils/socket.js';
+import { clearAbandonTimers } from './sockets/meeting.gateway.js';
 
 const server = http.createServer(app);
 let io: AppServer | undefined;
@@ -37,6 +38,7 @@ async function shutdown(signal: string): Promise<void> {
     }, 10_000).unref();
 
     try {
+        clearAbandonTimers();
         const closeServer = io
             ? io.close()
             : new Promise<void>((resolve, reject) => {

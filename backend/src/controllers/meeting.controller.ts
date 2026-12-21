@@ -6,13 +6,14 @@ import type { IMeetingSettings, MeetingStatus } from '../types/meeting.types.js'
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { HttpStatus } from '../utils/constants.js';
 import { errorResponse, successResponse } from '../utils/responseHandler.js';
-import type {
-    CreateMeetingData,
-    JoinMeetingData,
-    LeaveMeetingData,
-    ListMeetingsQuery,
-    MeetingCodeParam,
-    UpdateMeetingData,
+import {
+    meetingCodeParamSchema,
+    type CreateMeetingData,
+    type JoinMeetingData,
+    type LeaveMeetingData,
+    type ListMeetingsQuery,
+    type MeetingCodeParam,
+    type UpdateMeetingData,
 } from '../validations/meeting.validation.js';
 import { isDuplicateKeyError } from '../utils/mongooseErrors.js';
 import { markParticipantLeft } from '../services/meetingPresence.service.js';
@@ -432,8 +433,27 @@ interface IceServerEntry {
     credential?: string;
 }
 
-// GET /api/meetings/ice-servers
+// GET /api/meetings/ice-servers?meetingCode=xxx-xxxx-xxx
 export const getIceServers = asyncHandler(async (req: Request, res: Response) => {
+    const parsed = meetingCodeParamSchema.safeParse({
+        meetingCode: req.query.meetingCode,
+    });
+    if (!parsed.success) {
+        return res.status(HttpStatus.BAD_REQUEST).json(
+            errorResponse('Invalid meeting code', 'INVALID_MEETING_CODE')
+        );
+    }
+
+    const exists = await Meeting.exists({
+        meetingCode: parsed.data.meetingCode,
+        status: 'ongoing',
+    });
+    if (!exists) {
+        return res.status(HttpStatus.NOT_FOUND).json(
+            errorResponse('Meeting not found', 'MEETING_NOT_FOUND')
+        );
+    }
+
     const iceServers: IceServerEntry[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
     const turnUrls = (env.TURN_URLS ?? '')

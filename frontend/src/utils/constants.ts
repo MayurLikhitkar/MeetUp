@@ -1,7 +1,7 @@
 import type { Meeting } from "../types/meeting";
 
 export const DEMO_MEETING: Meeting = {
-    id: "demo",
+    _id: "demo",
     title: "Team catch-up",
     description: "A space to connect and catch up.",
     meetingCode: "DEMO-ROOM",

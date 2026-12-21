@@ -77,7 +77,11 @@ export interface IceServersResponse {
     ttlSeconds?: number;
 }
 
-export async function fetchIceServers(): Promise<ApiResponse<IceServersResponse>> {
-    const { data } = await api.get<ApiResponse<IceServersResponse>>('/meetings/ice-servers');
+export async function fetchIceServers(
+    meetingCode: string
+): Promise<ApiResponse<IceServersResponse>> {
+    const { data } = await api.get<ApiResponse<IceServersResponse>>(
+        `/meetings/ice-servers?meetingCode=${encodeURIComponent(meetingCode)}`
+    );
     return data;
 }

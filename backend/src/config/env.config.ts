@@ -2,9 +2,8 @@ import 'dotenv/config';
 import { z } from 'zod';
 import logger from '../utils/logger.js';
 
-const secret = (name: string) =>
-    z.string().min(32, { error: `${name} must be at least 32 characters long` });
-
+// const secret = (name: string) =>
+//     z.string().min(32, { error: `${name} must be at least 32 characters long` });
 
 
 const envSchema = z.object({
@@ -86,6 +85,30 @@ const envSchema = z.object({
         .transform(Number)
         .refine((val) => Number.isInteger(val) && val >= 2 && val <= 100, {
             error: 'MAX_PARTICIPANTS_PER_ROOM must be an integer between 2 and 100',
+        }),
+
+    SOCKET_MAX_CONNECTIONS_PER_IP: z
+        .string()
+        .default('20')
+        .transform(Number)
+        .refine((val) => Number.isInteger(val) && val >= 1 && val <= 1000, {
+            error: 'SOCKET_MAX_CONNECTIONS_PER_IP must be an integer between 1 and 1000',
+        }),
+
+    SOCKET_EVENTS_PER_10S: z
+        .string()
+        .default('60')
+        .transform(Number)
+        .refine((val) => Number.isInteger(val) && val >= 10 && val <= 1000, {
+            error: 'SOCKET_EVENTS_PER_10S must be an integer between 10 and 1000',
+        }),
+
+    SOCKET_ICE_EVENTS_PER_10S: z
+        .string()
+        .default('300')
+        .transform(Number)
+        .refine((val) => Number.isInteger(val) && val >= 50 && val <= 5000, {
+            error: 'SOCKET_ICE_EVENTS_PER_10S must be an integer between 50 and 5000',
         }),
 }).refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {
     error: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different',

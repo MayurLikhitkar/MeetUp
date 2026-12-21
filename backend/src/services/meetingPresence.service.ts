@@ -53,3 +53,41 @@ export async function markParticipantLeft(
         );
     }
 }
+
+export async function markParticipantRejoined(
+    meetingCode: string,
+    { userId, guestId }: Pick<MarkParticipantLeftOptions, 'userId' | 'guestId'>
+): Promise<void> {
+    const trimmedGuestId = guestId?.trim();
+    const participantMatch = userId
+        ? { user: new mongoose.Types.ObjectId(userId) }
+        : trimmedGuestId
+            ? { guestId: trimmedGuestId }
+            : null;
+
+    if (!participantMatch) return;
+
+    await Meeting.updateOne(
+        {
+            meetingCode,
+            status: 'ongoing',
+            participants: { $elemMatch: participantMatch },
+        },
+        { $set: { 'participants.$.leftAt': null } }
+    );
+}
+
+export async function endMeetingIfAbandoned(meetingCode: string): Promise<void> {
+    const now = new Date();
+    await Meeting.updateOne(
+        { meetingCode, status: 'ongoing' },
+        {
+            $set: {
+                status: 'ended',
+                endedAt: now,
+                'participants.$[p].leftAt': now,
+            },
+        },
+        { arrayFilters: [{ 'p.leftAt': null }] }
+    );
+}
