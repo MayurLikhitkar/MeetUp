@@ -81,31 +81,32 @@ const fileFormat = combine(
     json()
 );
 
+const isProd = process.env.NODE_ENV === 'production';
+
 // Transports to use based on environment
 const transports: transport[] = [
     // Console transport (always enabled)
     new winston.transports.Console({
-        format: consoleFormat
+        format: isProd ? fileFormat : consoleFormat,
     }),
 
-    // File transport for errors
-    new winston.transports.File({
-        // filename: path.join('logs', 'error.log'),
-        filename: 'logs/error.log',
-        level: 'error',
-        format: fileFormat,
-        maxsize: 5 * 1024 * 1024,  // 5 MB
-        maxFiles: 5,
-    }),
-
-    // File transport for all logs
-    new winston.transports.File({
-        // filename: path.join('logs', 'combined.log'),
-        filename: 'logs/combined.log',
-        format: fileFormat,
-        maxsize: 10 * 1024 * 1024, // 10 MB
-        maxFiles: 5,
-    })
+    ...(!isProd
+        ? [
+            new winston.transports.File({
+                filename: 'logs/error.log',
+                level: 'error',
+                format: fileFormat,
+                maxsize: 5 * 1024 * 1024,
+                maxFiles: 5,
+            }),
+            new winston.transports.File({
+                filename: 'logs/combined.log',
+                format: fileFormat,
+                maxsize: 10 * 1024 * 1024,
+                maxFiles: 5,
+            }),
+        ] :
+        []),
 ];
 
 

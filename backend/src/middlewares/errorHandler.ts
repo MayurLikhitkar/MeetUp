@@ -10,7 +10,49 @@ interface ResolvedError {
     code: string;
 }
 
+const MONGO_UNAVAILABLE_ERRORS = new Set([
+    'MongoServerSelectionError',
+    'MongoNetworkError',
+    'MongoNotConnectedError',
+    'MongoTopologyClosedError',
+    'MongoPoolClearedError',
+]);
+
+const isDatabaseUnavailableError = (error: unknown): boolean => {
+    if (mongoose.connection.readyState !== 1) {
+        return true;
+    }
+
+    if (typeof error !== 'object' || error === null) {
+        return false;
+    }
+
+    const candidate = error as {
+        name?: unknown;
+        message?: unknown;
+    };
+
+    if (
+        typeof candidate.name === 'string' &&
+        MONGO_UNAVAILABLE_ERRORS.has(candidate.name)
+    ) {
+        return true;
+    }
+
+    return (
+        typeof candidate.message === 'string' &&
+        /buffering timed out/i.test(candidate.message)
+    );
+};
+
 const resolveError = (err: unknown): ResolvedError => {
+    if (isDatabaseUnavailableError(err)) {
+        return {
+            status: HttpStatus.SERVICE_UNAVAILABLE,
+            message: 'Database is temporarily unavailable',
+            code: 'DATABASE_UNAVAILABLE',
+        };
+    }
     if (err instanceof mongoose.Error.ValidationError) {
         return { status: 400, message: 'Validation failed', code: 'VALIDATION_ERROR' };
     }

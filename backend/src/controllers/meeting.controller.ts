@@ -76,7 +76,7 @@ export const createMeeting = asyncHandler(
             scheduledStartTime: scheduledStartTime !== null ? new Date(scheduledStartTime) : null,
             startedAt: isInstant ? now : null,
             participants: isInstant
-                ? [{ user: hostObjectId, role: 'host' as const, joinedAt: now, leftAt: null }]
+                ? [{ user: hostObjectId, role: 'host' as const, joinedAt: now, leftAt: now }]
                 : [],
             ...(guestParticipantsAllowed !== undefined ? { guestParticipantsAllowed } : {}),
             ...(settings ? { settings } : {}),
@@ -115,11 +115,10 @@ export const getMyMeetings = asyncHandler(async (_req: Request, res: Response) =
 export const getMeetingByCode = asyncHandler(async (req: Request, res: Response) => {
     const { meetingCode } = res.locals.params as MeetingCodeParam;
     const isAuthenticated = Boolean(req.user);
-    const userSelect = isAuthenticated ? 'name email avatar' : 'name avatar';
 
     const meeting = await Meeting.findOne({ meetingCode })
-        .populate('hostId', userSelect)
-        .populate('participants.user', userSelect);
+        .populate('hostId', 'name avatar')
+        .populate('participants.user', 'name avatar');
 
     if (!meeting) {
         return res.status(HttpStatus.NOT_FOUND).json(
@@ -200,7 +199,7 @@ export const joinMeeting = asyncHandler(
                             guestName,
                             role: 'guest' as const,
                             joinedAt: now,
-                            leftAt: null,
+                            leftAt: now
                         },
                     },
                 },
@@ -218,7 +217,7 @@ export const joinMeeting = asyncHandler(
                     $set: {
                         'participants.$[p].guestName': guestName,
                         'participants.$[p].joinedAt': now,
-                        'participants.$[p].leftAt': null,
+                        'participants.$[p].leftAt': now,
                     },
                 },
                 {
@@ -262,7 +261,7 @@ export const joinMeeting = asyncHandler(
                         user: userObjectId,
                         role: isHost ? 'host' : 'participant',
                         joinedAt: now,
-                        leftAt: null,
+                        leftAt: now
                     },
                 },
                 ...(Object.keys(hostStartUpdate).length > 0 ? { $set: hostStartUpdate } : {}),
@@ -279,7 +278,7 @@ export const joinMeeting = asyncHandler(
             {
                 $set: {
                     'participants.$[p].joinedAt': now,
-                    'participants.$[p].leftAt': null,
+                    'participants.$[p].leftAt': now,
                     ...hostStartUpdate,
                 },
             },
@@ -296,8 +295,8 @@ export const joinMeeting = asyncHandler(
         }
 
         await meeting.populate([
-            { path: 'hostId', select: 'name email avatar' },
-            { path: 'participants.user', select: 'name email avatar' },
+            { path: 'hostId', select: 'name avatar' },
+            { path: 'participants.user', select: 'name avatar' },
         ]);
 
         return res.status(HttpStatus.OK).json(
@@ -345,6 +344,18 @@ export const updateMeetingSettings = asyncHandler(
             );
         }
 
+        // if (
+        //     meeting.status === 'ended' ||
+        //     meeting.status === 'cancelled'
+        // ) {
+        //     return res.status(HttpStatus.CONFLICT).json(
+        //         errorResponse(
+        //             'Meeting is no longer editable',
+        //             'MEETING_NOT_EDITABLE'
+        //         )
+        //     );
+        // }
+
         if (meeting.hostId.toString() !== userId) {
             return res.status(HttpStatus.FORBIDDEN).json(
                 errorResponse('Forbidden', 'Only the meeting host can update meeting settings')
@@ -374,8 +385,8 @@ export const updateMeetingSettings = asyncHandler(
         });
 
         await meeting.populate([
-            { path: 'hostId', select: 'name email avatar' },
-            { path: 'participants.user', select: 'name email avatar' },
+            { path: 'hostId', select: 'name avatar' },
+            { path: 'participants.user', select: 'name avatar' },
         ]);
 
         return res.status(HttpStatus.OK).json(
@@ -444,13 +455,25 @@ export const getIceServers = asyncHandler(async (req: Request, res: Response) =>
         );
     }
 
-    const exists = await Meeting.exists({
+    const meeting = await Meeting.findOne({
         meetingCode: parsed.data.meetingCode,
         status: 'ongoing',
-    });
-    if (!exists) {
+    })
+        .select('guestParticipantsAllowed')
+        .lean();
+
+    if (!meeting) {
         return res.status(HttpStatus.NOT_FOUND).json(
             errorResponse('Meeting not found', 'MEETING_NOT_FOUND')
+        );
+    }
+
+    if (!req.user && !meeting.guestParticipantsAllowed) {
+        return res.status(HttpStatus.FORBIDDEN).json(
+            errorResponse(
+                'Guest participants are not allowed',
+                'GUEST_NOT_ALLOWED'
+            )
         );
     }
 

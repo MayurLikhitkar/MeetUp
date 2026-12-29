@@ -7,7 +7,6 @@ import { env } from '../config/env.config.js';
 import { applySocketRateLimit } from '../middlewares/socketRateLimit.js';
 import { getHandshakeIp } from './clientIp.js';
 import { ACCESS_COOKIE_NAME, verifyAccessToken, type Payload } from './jwt.js';
-import logger from './logger.js';
 import { socketLog } from './socketLogger.js';
 import { registerMeetingGateway } from '../sockets/meeting.gateway.js';
 
@@ -113,7 +112,7 @@ export function initSocket(httpServer: http.Server): AppServer {
     io.on('connection', (socket) => {
         const ip = getHandshakeIp(socket.handshake);
         connectionCounts.set(ip, (connectionCounts.get(ip) ?? 0) + 1);
-        applySocketRateLimit(socket, logger);
+        applySocketRateLimit(socket);
 
         socketLog(socket).debug('connect', { event: 'connect' });
 

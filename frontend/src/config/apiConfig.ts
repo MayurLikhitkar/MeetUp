@@ -53,7 +53,7 @@ export type RefreshResult = 'ok' | 'expired' | 'failed';
 async function performRefresh(): Promise<RefreshResult> {
     try {
         const res = await api.post<AuthApiResponse<null>>('/auth/refresh');
-        return res.data.success ? 'ok' : 'expired';
+        return res.data.success ? 'ok' : 'failed';
     } catch (error) {
         // Only a 401 means the session is really gone; network errors / 5xx must not log the user out
         return error instanceof ApiError && error.status === 401 ? 'expired' : 'failed';
@@ -86,11 +86,32 @@ api.interceptors.response.use(
         const originalRequest = error.config as RetryableRequestConfig | undefined;
         const status = error.response?.status;
 
-        if (status === 401 && originalRequest && !originalRequest._retry && !isAuthEndpoint(originalRequest.url ?? '')) {
+        if (
+            status === 401 &&
+            originalRequest &&
+            !originalRequest._retry &&
+            !isAuthEndpoint(originalRequest.url ?? '')
+        ) {
             originalRequest._retry = true;
+
             const result = await refreshSession();
-            if (result === 'ok') return api(originalRequest);
-            if (result === 'expired') handleSessionExpired();
+
+            if (result === 'ok') {
+                return api(originalRequest);
+            }
+
+            if (result === 'expired') {
+                handleSessionExpired();
+            }
+
+            if (result === 'failed') {
+                throw new ApiError(
+                    'Unable to verify your session. Please try again.',
+                    503,
+                    undefined,
+                    'REFRESH_UNAVAILABLE'
+                );
+            }
         }
 
         const data = error.response?.data;

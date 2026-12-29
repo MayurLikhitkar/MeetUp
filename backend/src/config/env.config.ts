@@ -79,14 +79,6 @@ const envSchema = z.object({
             error: 'TURN_TTL_SECONDS must be a positive integer',
         }),
 
-    MAX_PARTICIPANTS_PER_ROOM: z
-        .string()
-        .default('8')
-        .transform(Number)
-        .refine((val) => Number.isInteger(val) && val >= 2 && val <= 100, {
-            error: 'MAX_PARTICIPANTS_PER_ROOM must be an integer between 2 and 100',
-        }),
-
     SOCKET_MAX_CONNECTIONS_PER_IP: z
         .string()
         .default('20')
@@ -110,6 +102,13 @@ const envSchema = z.object({
         .refine((val) => Number.isInteger(val) && val >= 50 && val <= 5000, {
             error: 'SOCKET_ICE_EVENTS_PER_10S must be an integer between 50 and 5000',
         }),
+
+    TRUST_PROXY_HOPS: z.coerce
+        .number()
+        .int()
+        .min(0)
+        .max(10)
+        .default(1),
 }).refine((e) => e.JWT_ACCESS_SECRET !== e.JWT_REFRESH_SECRET, {
     error: 'JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different',
     path: ['JWT_REFRESH_SECRET'],

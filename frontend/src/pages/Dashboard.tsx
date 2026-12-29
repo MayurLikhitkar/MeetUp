@@ -81,6 +81,7 @@ const Dashboard = () => {
     const { user, logout } = useAuth();
 
     const [meetings, setMeetings] = useState<Meeting[]>([]);
+    const [meetingsLoadError, setMeetingsLoadError] = useState<string | null>(null);
     const [loading, setLoading] = useState(true);
     const [modal, setModal] = useState<"schedule" | "join" | "settings" | null>(null);
     const [tab, setTab] = useState<"all" | "upcoming" | "past">("all");
@@ -108,9 +109,13 @@ const Dashboard = () => {
             })
             .catch((error) => {
                 if (!ignore) {
-                    toast.error(
-                        error instanceof Error ? error.message : "Failed to load meetings"
-                    );
+                    const message =
+                        error instanceof Error
+                            ? error.message
+                            : 'Failed to load meetings';
+
+                    setMeetingsLoadError(message);
+                    toast.error(message);
                 }
             })
             .finally(() => {
@@ -192,7 +197,13 @@ const Dashboard = () => {
     };
 
     const visibleMeetings = useMemo(() => {
-        return (meetings.length ? meetings : [DEMO_MEETING]).filter((m) => {
+        const sourceMeetings = meetingsLoadError
+            ? []
+            : meetings.length
+                ? meetings
+                : [DEMO_MEETING];
+
+        return sourceMeetings.filter((m) => {
             const isPast = m.status === "ended" || m.status === "cancelled";
             return (
                 (tab === "all" || (tab === "upcoming" ? !isPast : isPast)) &&
@@ -200,7 +211,7 @@ const Dashboard = () => {
                     m.meetingCode.toLowerCase().includes(search.toLowerCase()))
             );
         });
-    }, [meetings, tab, search]);
+    }, [meetings, tab, search, meetingsLoadError]);
 
     const upcomingCount = meetings.filter(
         (m) => m.status !== "ended" && m.status !== "cancelled"
@@ -395,8 +406,29 @@ const Dashboard = () => {
 
                             <div className="flex flex-col gap-2.5">
                                 {loading ? (
-                                    <div className="flex min-h-40 items-center justify-center rounded-xl border border-dashed border-cream-dark text-xs text-grey-light">
+                                    <div className="flex min-h-40 items-center justify-center">
                                         Loading your meetings...
+                                    </div>
+                                ) : meetingsLoadError ? (
+                                    <div
+                                        role="alert"
+                                        className="flex min-h-40 flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-cream-dark p-5 text-center"
+                                    >
+                                        <strong className="text-ink">
+                                            Unable to load meetings
+                                        </strong>
+
+                                        <p className="text-sm text-grey">
+                                            {meetingsLoadError}
+                                        </p>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => window.location.reload()}
+                                            className="rounded-lg bg-purple px-4 py-2 text-sm text-white"
+                                        >
+                                            Retry
+                                        </button>
                                     </div>
                                 ) : visibleMeetings.length ? (
                                     visibleMeetings.map((meeting, index) => (

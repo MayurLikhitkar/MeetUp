@@ -12,45 +12,95 @@ function AuthLoadingScreen() {
     );
 }
 
+function AuthUnavailableScreen() {
+    const { authError, retryAuth, loading } = useAuth();
+
+    return (
+        <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-cream-light p-6">
+            <h1 className="text-xl font-bold text-ink">
+                Unable to verify your session
+            </h1>
+
+            <p className="text-sm text-grey">
+                {authError || 'The authentication service is unavailable.'}
+            </p>
+
+            <button
+                type="button"
+                disabled={loading}
+                onClick={() => void retryAuth()}
+                className="rounded-lg bg-purple px-5 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+                {loading ? 'Checking...' : 'Retry'}
+            </button>
+        </div>
+    );
+}
+
 export function ProtectedRoute() {
-    const { user, loading } = useAuth();
-    const location = useLocation();
+    const { user, loading, authUnavailable } = useAuth();
 
     if (loading) return <AuthLoadingScreen />;
+
+    if (authUnavailable) return <AuthUnavailableScreen />;
+
     if (!user) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        return <Navigate to="/login" replace />;
     }
 
     return <Outlet />;
 }
 
 export function MeetingAccessRoute() {
-    const { user, loading } = useAuth();
+    const { user, loading, authUnavailable } = useAuth();
+
     const location = useLocation();
+
     const { code: paramCode } = useParams();
+
     const [searchParams] = useSearchParams();
 
-    const hasMeetingCode = Boolean(paramCode?.trim() || searchParams.get("code")?.trim());
+    const hasMeetingCode = Boolean(
+        paramCode?.trim() || searchParams.get('code')?.trim()
+    );
+
+    if (loading) {
+        return <AuthLoadingScreen />;
+    }
+
+    if (authUnavailable) {
+        return <AuthUnavailableScreen />;
+    }
 
     if (hasMeetingCode) {
         return <Outlet />;
     }
 
-    if (loading) return <AuthLoadingScreen />;
     if (!user) {
-        return <Navigate to="/login" state={{ from: location }} replace />;
+        return (
+            <Navigate
+                to="/login"
+                state={{ from: location }}
+                replace
+            />
+        );
     }
 
     return <Outlet />;
 }
 
 export function GuestOnlyRoute() {
-    const { user, loading } = useAuth();
+    const { user, loading, authUnavailable } = useAuth();
 
     if (loading) return <AuthLoadingScreen />;
+
+    if (authUnavailable) return <AuthUnavailableScreen />;
+
+    // Authenticated users should not access login/signup.
     if (user) {
         return <Navigate to="/dashboard" replace />;
     }
 
+    // Anonymous users must be allowed to see login/signup.
     return <Outlet />;
 }

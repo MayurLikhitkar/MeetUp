@@ -1,4 +1,4 @@
-import api from "../config/apiConfig";
+import api, { ApiError } from "../config/apiConfig";
 import type { ApiResponse } from "../types/apiResponse";
 import type { LoginPayload, RegisterPayload, User } from "../types/auth";
 
@@ -16,8 +16,9 @@ export async function fetchCurrentUser(): Promise<User | null> {
     try {
         const { data } = await api.get<ApiResponse<User>>("/auth/me");
         return data.success && data.data ? data.data : null;
-    } catch {
-        return null;
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 401) return null;
+        throw error;
     }
 }
 

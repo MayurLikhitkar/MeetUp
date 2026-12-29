@@ -65,7 +65,7 @@ const Home = () => {
     };
 
     return (
-        <main className="relative overflow-hidden bg-cream-light">
+        <main className="relative overflow-hidden bg-cream-light text-ink">
             <header className={twMerge("relative z-3 flex items-center justify-between", PAGE)}>
                 <Logo />
                 <nav

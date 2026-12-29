@@ -57,6 +57,17 @@ export interface UseWebRTCReturn {
     muteAllParticipants: () => void;
     kickParticipant: (socketId: string) => void;
 }
+const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
+    width: { ideal: 640, max: 640 },
+    height: { ideal: 360, max: 360 },
+    frameRate: { ideal: 24, max: 24 },
+};
+
+const AUDIO_CONSTRAINTS: MediaTrackConstraints = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+};
 
 const FALLBACK_ICE_SERVERS: RTCIceServer[] = [{ urls: 'stun:stun.l.google.com:19302' }];
 
@@ -139,7 +150,7 @@ export function useWebRTC({
             screenStreamRef.current = null;
             const socket = getSocket();
             if (socket.connected) {
-                socket.emit('screen-share-state', { sharing: false });
+                socket.emit('screen-share-state', { sharing: false }, () => { });
             }
         }
 
@@ -271,7 +282,9 @@ export function useWebRTC({
             if (acquiringCameraRef.current) return;
             acquiringCameraRef.current = true;
             try {
-                const videoStream = await navigator.mediaDevices.getUserMedia({ video: true });
+                const videoStream = await navigator.mediaDevices.getUserMedia({
+                    video: VIDEO_CONSTRAINTS,
+                });
                 const videoTrack = videoStream.getVideoTracks()[0];
                 if (!videoTrack) return;
 
@@ -320,6 +333,13 @@ export function useWebRTC({
             return;
         }
 
+        const socket = getSocket();
+
+        if (!socket.connected) {
+            toast.error('Reconnect to the meeting before sharing your screen');
+            return;
+        }
+
         const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
         const screenTrack = screenStream.getVideoTracks()[0];
         if (!screenTrack) {
@@ -329,7 +349,6 @@ export function useWebRTC({
             return;
         }
 
-        const socket = getSocket();
         if (socket.connected) {
             const ackResult = await new Promise<{ ok: boolean; reason?: string }>((resolve) => {
                 socket
@@ -433,11 +452,13 @@ export function useWebRTC({
 
             const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0];
             const cameraTrack = stream?.getVideoTracks()[0];
-            const outboundVideoTrack = activeScreenTrack ?? cameraTrack;
-            if (outboundVideoTrack) {
-                pc.addTrack(outboundVideoTrack, stream ?? new MediaStream([outboundVideoTrack]));
+
+            if (activeScreenTrack && screenStreamRef.current) {
+                pc.addTrack(activeScreenTrack, screenStreamRef.current);
+            } else if (cameraTrack && stream) {
+                pc.addTrack(cameraTrack, stream);
             } else {
-                // Ensure a sendrecv video transceiver exists so a later screen share replaceTrack() has a sender
+                // Preserve a video sender for future camera/screen-share replacement.
                 pc.addTransceiver('video', { direction: 'sendrecv' });
             }
 
@@ -787,6 +808,7 @@ export function useWebRTC({
 
         const handleConnectError = async (err: Error) => {
             if (err.message === 'TOO_MANY_CONNECTIONS') {
+                setJoinError('TOO_MANY_CONNECTIONS')
                 toast.error('Too many connections from your network. Please try again shortly.');
                 return;
             }
@@ -869,8 +891,8 @@ export function useWebRTC({
         const init = async () => {
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({
-                    audio: true,
-                    video: cameraOnRef.current,
+                    audio: AUDIO_CONSTRAINTS,
+                    video: cameraOnRef.current ? VIDEO_CONSTRAINTS : false,
                 });
 
                 if (cancelled) {

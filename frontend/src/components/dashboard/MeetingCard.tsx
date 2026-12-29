@@ -23,7 +23,7 @@ const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProp
     const month = meetingDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
 
     const isInactive = meeting.status === "ended" || meeting.status === "cancelled";
-    const participantCount = meeting.participants?.length || 1;
+    const participantCount = meeting.participants?.length ?? 0;
     const statusBadge = 
         isDemo || meeting._id === "demo"
             ? { label: "Demo room", className: "bg-success-light/30 text-success-dark" }

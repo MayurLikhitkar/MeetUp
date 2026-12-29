@@ -75,7 +75,7 @@ export interface ClientToServerEvents {
     'chat-message': (payload: { text: string }) => void;
     'screen-share-state': (
         payload: { sharing: boolean },
-        ack?: (res: { ok: boolean; reason?: string }) => void
+        ack: (res: { ok: boolean; reason?: string }) => void
     ) => void;
 }
 

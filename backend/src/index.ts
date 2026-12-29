@@ -1,7 +1,7 @@
 import http from "node:http";
 import { env } from './config/env.config.js';
 import logger from './utils/logger.js';
-import connectDB from './config/db.config.js';
+import { connectDBWithRetry } from './config/db.config.js';
 import app from "./app.js";
 import mongoose from "mongoose";
 import { initSocket, type AppServer } from './utils/socket.js';
@@ -61,15 +61,15 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
 
-// Start server
-try {
-    await connectDB();
-    io = initSocket(server);
+// Initialize Socket.IO independently of MongoDB availability.
+io = initSocket(server);
 
-    server.listen(env.PORT, () => {
-        logger.info(`Server running on port ${env.PORT}`);
-    });
-} catch (error) {
-    logger.error('Failed to start server due to database connection error', { error });
-    process.exit(1);
-}
+// Start accepting HTTP connections immediately.
+server.listen(env.PORT, () => {
+    logger.info(`Server running on port ${env.PORT}`);
+});
+
+// Database connection runs independently.
+// The readiness endpoint and database middleware
+// prevent database-dependent operations until connected.
+void connectDBWithRetry(() => shuttingDown);

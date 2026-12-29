@@ -42,6 +42,14 @@ const ScheduleMeetingModal = ({
     onClose,
     onSubmit,
 }: ScheduleMeetingModalProps) => {
+    const getLocalDateValue = (date: Date = new Date()): string => {
+        const localDate = new Date(
+            date.getTime() - date.getTimezoneOffset() * 60_000
+        );
+
+        return localDate.toISOString().slice(0, 10);
+    };
+
     const {
         register,
         handleSubmit,
@@ -52,7 +60,7 @@ const ScheduleMeetingModal = ({
         defaultValues: {
             title: "",
             description: "",
-            date: new Date().toISOString().split("T")[0],
+            date: getLocalDateValue(),
             time: "",
             guestParticipantsAllowed: defaultGuestParticipantsAllowed,
         },
@@ -101,7 +109,7 @@ const ScheduleMeetingModal = ({
                             type="date"
                             errorId="meeting-date-error"
                             hasError={!!errors.date}
-                            min={new Date().toISOString().split("T")[0]}
+                            min={getLocalDateValue()}
                             {...register("date")}
                         />
                         <span id="meeting-date-error" className={FORM_ERROR}>{errors.date?.message}</span>

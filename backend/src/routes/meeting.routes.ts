@@ -9,7 +9,7 @@ import {
     updateMeetingSettings,
     endMeeting,
 } from '../controllers/meeting.controller.js';
-import { authenticate, optionalAuthenticate } from '../middlewares/auth.middleware.js';
+import { authenticate, authenticateIfPresent } from '../middlewares/auth.middleware.js';
 import { iceServersLimiter } from '../middlewares/rateLimit.middleware.js';
 import {
     createMeetingSchema,
@@ -39,28 +39,28 @@ router.get(
 
 router.get(
     '/ice-servers',
-    optionalAuthenticate,
+    authenticateIfPresent,
     iceServersLimiter,
     getIceServers
 );
 
 router.get(
     '/:meetingCode',
-    optionalAuthenticate,
+    authenticateIfPresent,
     validateRequest({ params: meetingCodeParamSchema }),
     getMeetingByCode
 );
 
 router.post(
     '/:meetingCode/join',
-    optionalAuthenticate,
+    authenticateIfPresent,
     validateRequest({ params: meetingCodeParamSchema, body: joinMeetingSchema }),
     joinMeeting
 );
 
 router.post(
     '/:meetingCode/leave',
-    optionalAuthenticate,
+    authenticateIfPresent,
     validateRequest({ params: meetingCodeParamSchema, body: leaveMeetingSchema }),
     leaveMeeting
 );

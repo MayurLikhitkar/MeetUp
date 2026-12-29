@@ -22,6 +22,10 @@ export enum HttpStatus {
     SERVICE_UNAVAILABLE = 503,
 }
 
+export const MAX_MEETING_PARTICIPANTS = 8 as const;
+
+export const MAX_WAITING_ROOM_PARTICIPANTS = 50 as const;
+
 export const DEFAULT_MEETING_DATA = {
     title: "Quick Catch-Up Call",
     description: 'Grab your coffee and hop in—no agenda set for this one.',

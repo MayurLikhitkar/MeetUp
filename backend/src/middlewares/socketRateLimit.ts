@@ -1,4 +1,3 @@
-import type { Logger } from 'winston';
 import { env } from '../config/env.config.js';
 import type { AppSocket } from '../utils/socket.js';
 import { socketLog } from '../utils/socketLogger.js';
@@ -48,7 +47,7 @@ function consumeBucket(bucket: TokenBucket, now: number): boolean {
     return true;
 }
 
-export function applySocketRateLimit(socket: AppSocket, _log: Logger): void {
+export function applySocketRateLimit(socket: AppSocket): void {
     const now = Date.now();
     const iceBucket = createBucket(env.SOCKET_ICE_EVENTS_PER_10S, now);
     const joinBucket = createBucket(JOIN_EVENTS_PER_10S, now);
@@ -63,8 +62,8 @@ export function applySocketRateLimit(socket: AppSocket, _log: Logger): void {
             event === 'webrtc-ice-candidate'
                 ? iceBucket
                 : event === 'join-meeting'
-                  ? joinBucket
-                  : generalBucket;
+                    ? joinBucket
+                    : generalBucket;
 
         if (consumeBucket(bucket, currentTime)) {
             next();

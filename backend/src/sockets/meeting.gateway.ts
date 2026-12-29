@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { type Socket, type DefaultEventsMap } from 'socket.io';
 import { z, ZodError } from 'zod';
-import { env } from '../config/env.config.js';
 import Meeting from '../models/meeting.model.js';
 import {
     endMeetingIfAbandoned,
@@ -13,6 +12,8 @@ import { getHandshakeIp } from '../utils/clientIp.js';
 import logger from '../utils/logger.js';
 import { logErr, socketLog } from '../utils/socketLogger.js';
 import type { AppServer, SocketData } from '../utils/socket.js';
+import mongoose from 'mongoose';
+import { MAX_MEETING_PARTICIPANTS, MAX_WAITING_ROOM_PARTICIPANTS } from '../utils/constants.js';
 
 type AppSocket = Socket<
     DefaultEventsMap,
@@ -60,7 +61,6 @@ const admittedIdentities = new Map<string, Set<string>>();
 const kickedIps = new Map<string, Set<string>>();
 
 // Temporary cooldown after host denies a waiting participant: meetingCode -> Map<identityKey, expiresAt>
-const MAX_WAITING_PER_ROOM = 50;
 const DENY_COOLDOWN_MS = 30_000;
 const deniedIdentities = new Map<string, Map<string, number>>();
 
@@ -361,6 +361,7 @@ function scheduleRoomAbandonment(meetingCode: string): void {
     const timer = setTimeout(() => {
         abandonTimers.delete(meetingCode);
         if (!rooms.has(meetingCode)) {
+            clearRoomState(meetingCode);
             logger.info('abandoned-meeting: timer fired', {
                 event: 'abandoned-meeting',
                 meetingCode,
@@ -421,7 +422,8 @@ async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void
         }
 
         if (room.size === 0) {
-            clearRoomState(meetingCode);
+            rooms.delete(meetingCode);
+            activeSharers.delete(meetingCode);
             scheduleRoomAbandonment(meetingCode);
         }
     }
@@ -492,6 +494,13 @@ export function registerMeetingGateway(io: AppServer): void {
         socket.on(
             'join-meeting',
             withSocketValidation(socket, 'join-meeting', joinMeetingPayloadSchema, async ({ meetingCode, displayName, guestId, micOn, cameraOn }) => {
+                if (mongoose.connection.readyState !== 1) {
+                    socket.emit('join-error', {
+                        reason: 'DATABASE_UNAVAILABLE',
+                    });
+
+                    return;
+                }
                 const meeting = await Meeting.findOne({ meetingCode })
                     .select('hostId status guestParticipantsAllowed settings')
                     .lean();
@@ -513,6 +522,12 @@ export function registerMeetingGateway(io: AppServer): void {
                         reason: 'MEETING_ENDED',
                     });
                     socket.emit('join-error', { reason: 'MEETING_ENDED' });
+                    return;
+                }
+
+                if (meeting.status !== 'ongoing') {
+                    socketLog(socket).warn('join-meeting: rejected', { event: 'join-meeting', meetingCode, reason: 'MEETING_NOT_STARTED' });
+                    socket.emit('join-error', { reason: 'MEETING_NOT_STARTED' });
                     return;
                 }
 
@@ -572,15 +587,42 @@ export function registerMeetingGateway(io: AppServer): void {
                 const shouldWait = Boolean(
                     meeting.settings?.waitingRoom && !isHost && !wasPreviouslyAdmitted
                 );
+                const sameIdentity = (e: RoomParticipant, status: ParticipantStatus) =>
+                    e.status === status && identityKey !== null && getIdentityKey(e.userId, e.guestId) === identityKey;
+                const mine = (status: ParticipantStatus) =>
+                    existingRoom ? [...existingRoom.values()].filter((e) => sameIdentity(e, status)).length : 0;
+
+                const existingRoom = rooms.get(meetingCode);
+                if (shouldWait && getWaitingCount(existingRoom) - mine('waiting') >= MAX_WAITING_ROOM_PARTICIPANTS) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'WAITING_ROOM_FULL',
+                    });
+                    socket.emit('join-error', { reason: 'WAITING_ROOM_FULL' });
+                    return;
+                }
+
+                if (!shouldWait && getAdmittedCount(existingRoom) - mine('admitted') >= MAX_MEETING_PARTICIPANTS) {
+                    socketLog(socket).warn('join-meeting: rejected', {
+                        event: 'join-meeting',
+                        meetingCode,
+                        reason: 'ROOM_FULL',
+                    });
+                    socket.emit('join-error', { reason: 'ROOM_FULL' });
+                    return;
+                }
 
                 // Evict stale same-identity entries before capacity check (without deleting room state)
-                const existingRoom = rooms.get(meetingCode);
                 if (existingRoom && identityKey) {
                     for (const [oldSocketId, oldEntry] of Array.from(existingRoom.entries())) {
                         if (oldSocketId === socket.id) continue;
                         if (getIdentityKey(oldEntry.userId, oldEntry.guestId) !== identityKey) continue;
 
                         existingRoom.delete(oldSocketId);
+                        if (oldEntry.status === 'waiting') {
+                            emitWaitingRoomUpdate(io, meetingCode);
+                        }
                         if (oldEntry.status === 'admitted') {
                             if (activeSharers.get(meetingCode) === oldSocketId) {
                                 activeSharers.delete(meetingCode);
@@ -598,29 +640,6 @@ export function registerMeetingGateway(io: AppServer): void {
                         });
                         io.sockets.sockets.get(oldSocketId)?.disconnect(true);
                     }
-                }
-
-                if (shouldWait && getWaitingCount(existingRoom) >= MAX_WAITING_PER_ROOM) {
-                    socketLog(socket).warn('join-meeting: rejected', {
-                        event: 'join-meeting',
-                        meetingCode,
-                        reason: 'WAITING_ROOM_FULL',
-                    });
-                    socket.emit('join-error', { reason: 'WAITING_ROOM_FULL' });
-                    return;
-                }
-
-                if (
-                    !shouldWait &&
-                    getAdmittedCount(existingRoom) >= env.MAX_PARTICIPANTS_PER_ROOM
-                ) {
-                    socketLog(socket).warn('join-meeting: rejected', {
-                        event: 'join-meeting',
-                        meetingCode,
-                        reason: 'ROOM_FULL',
-                    });
-                    socket.emit('join-error', { reason: 'ROOM_FULL' });
-                    return;
                 }
 
                 // Ensure a socket switching rooms doesn't leave stale presence behind
@@ -699,7 +718,7 @@ export function registerMeetingGateway(io: AppServer): void {
                 const target = room.get(targetSocketId);
                 if (target?.status !== 'waiting') return;
 
-                if (getAdmittedCount(room) >= env.MAX_PARTICIPANTS_PER_ROOM) {
+                if (getAdmittedCount(room) >= MAX_MEETING_PARTICIPANTS) {
                     socketLog(socket).warn('admit-participant: failed', {
                         event: 'admit-participant',
                         targetSocketId,

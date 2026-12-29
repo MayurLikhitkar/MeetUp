@@ -15,6 +15,7 @@ import { apiLimiter } from './middlewares/rateLimit.middleware.js';
 import type { Payload } from './utils/jwt.js';
 import { allowedOrigins } from './config/cors.config.js';
 import { optionalAuthenticate } from './middlewares/auth.middleware.js';
+import requireDatabase from './middlewares/database.middleware.js';
 
 declare global {
     namespace Express {
@@ -28,7 +29,7 @@ declare global {
 const app: Application = express();
 
 if (env.NODE_ENV === 'production') {
-    app.set('trust proxy', 1);
+    app.set('trust proxy', env.TRUST_PROXY_HOPS);
 }
 
 app.use((req: Request, res: Response, next: NextFunction) => {
@@ -74,6 +75,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 
 app.use('/api', optionalAuthenticate, apiLimiter);
 app.use('/api', csrfProtection);
+app.use('/api', requireDatabase);
 app.use('/api/auth', authRoutes);
 app.use('/api/meetings', meetingRoutes);
 

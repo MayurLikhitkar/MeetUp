@@ -116,87 +116,112 @@ export const loginUser = asyncHandler(async (req: Request<{}, {}, LoginData>, re
     );
 });
 
-export const refreshAccessToken = asyncHandler(async (req: Request, res: Response) => {
-    const incoming: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
+export const refreshAccessToken = asyncHandler(
+    async (req: Request, res: Response) => {
+        const incoming: unknown = req.cookies?.[REFRESH_COOKIE_NAME];
 
-    if (typeof incoming !== 'string' || incoming.length === 0) {
-        return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Refresh token missing', 'REFRESH_TOKEN_MISSING')
-        );
-    }
+        if (typeof incoming !== 'string' || incoming.length === 0) {
+            clearAuthCookies(res);
 
-    let decoded: Payload;
-    try {
-        decoded = verifyRefreshToken(incoming);
-    } catch (error) {
-        logger.warn(`Refresh token rejected: ${error instanceof Error ? error.message : 'unknown'}`);
-        clearAuthCookies(res);
-        return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Invalid or expired refresh token', 'REFRESH_TOKEN_INVALID')
-        );
-    }
-
-    const user = await User.findById(decoded.userId);
-    if (!user?.isActive) {
-        await RefreshSession.deleteMany({ userId: decoded.userId });
-        clearAuthCookies(res);
-        return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Account unavailable', 'ACCOUNT_UNAVAILABLE')
-        );
-    }
-
-    const payload = toPayload(user);
-    const accessToken = generateAccessToken(payload);
-    const { token: newRefreshToken, expiresAt } = issueRefreshToken(payload);
-
-    // Use atomic update with proper handling
-    const session = await RefreshSession.startSession();
-
-    try {
-        await session.withTransaction(async () => {
-            const existing = await RefreshSession.findOne(
-                { userId: user._id, tokenHash: hashRefreshToken(incoming) }
-            ).session(session);
-
-            if (!existing) {
-                // Token was already rotated or revoked
-                await RefreshSession.deleteMany({ userId: user._id }).session(session);
-                throw new Error('TOKEN_REUSE');
-            }
-
-            // Check if token is expired
-            if (existing.expiresAt < new Date()) {
-                await RefreshSession.deleteOne({ _id: existing._id }).session(session);
-                throw new Error('TOKEN_EXPIRED');
-            }
-
-            // Rotate the token
-            await RefreshSession.findOneAndUpdate(
-                { _id: existing._id },
-                { $set: { tokenHash: hashRefreshToken(newRefreshToken), expiresAt } },
-                { session }
-            );
-        });
-    } catch (error) {
-        await session.endSession();
-        clearAuthCookies(res);
-
-        if (error instanceof Error && error.message === 'TOKEN_REUSE') {
-            logger.warn(`Refresh token reuse detected for user ${user._id}`);
             return res.status(HttpStatus.UNAUTHORIZED).json(
-                errorResponse('Session revoked', 'REFRESH_TOKEN_REUSED')
+                errorResponse('Refresh token missing', 'REFRESH_TOKEN_MISSING')
             );
         }
 
-        return res.status(HttpStatus.UNAUTHORIZED).json(
-            errorResponse('Session expired', 'SESSION_EXPIRED')
+        let decoded: Payload;
+
+        try {
+            decoded = verifyRefreshToken(incoming);
+        } catch (error) {
+            logger.warn('Refresh token verification failed', {
+                reason: error instanceof Error ? error.message : 'Unknown error',
+            });
+
+            clearAuthCookies(res);
+
+            return res.status(HttpStatus.UNAUTHORIZED).json(
+                errorResponse(
+                    'Invalid or expired refresh token',
+                    'REFRESH_TOKEN_INVALID'
+                )
+            );
+        }
+
+        const user = await User.findById(decoded.userId);
+
+        if (!user || !user.isActive) {
+            await RefreshSession.deleteMany({
+                userId: decoded.userId,
+            });
+
+            clearAuthCookies(res);
+
+            return res.status(HttpStatus.UNAUTHORIZED).json(
+                errorResponse(
+                    'Account unavailable',
+                    'ACCOUNT_UNAVAILABLE'
+                )
+            );
+        }
+
+        const payload = toPayload(user);
+
+        // Generate both tokens before rotating the database record.
+        const accessToken = generateAccessToken(payload);
+
+        const {
+            token: newRefreshToken,
+            expiresAt,
+        } = issueRefreshToken(payload);
+
+        const now = new Date();
+
+        // Atomically replace the old refresh-token hash.
+        const rotatedSession = await RefreshSession.findOneAndUpdate(
+            {
+                userId: user._id,
+                tokenHash: hashRefreshToken(incoming),
+                expiresAt: { $gt: now },
+            },
+            {
+                $set: {
+                    tokenHash: hashRefreshToken(newRefreshToken),
+                    expiresAt,
+                },
+            },
+            {
+                new: true,
+                runValidators: true,
+            }
+        )
+            .select('_id')
+            .lean();
+
+        // No matching session means the token is expired,
+        // revoked, or has already been rotated.
+        if (!rotatedSession) {
+            logger.warn('Refresh session rejected', {
+                userId: user._id.toString(),
+            });
+
+            clearAuthCookies(res);
+
+            return res.status(HttpStatus.UNAUTHORIZED).json(
+                errorResponse(
+                    'Refresh session is invalid or expired',
+                    'REFRESH_SESSION_INVALID'
+                )
+            );
+        }
+
+        // Only send the new cookies after successful DB rotation.
+        setAuthCookies(res, accessToken, newRefreshToken);
+
+        return res.status(HttpStatus.OK).json(
+            successResponse('Access token refreshed successfully')
         );
     }
-
-    await session.endSession();
-    setAuthCookies(res, accessToken, newRefreshToken);
-    return res.status(HttpStatus.OK).json(successResponse('Access token refreshed successfully'));
-});
+);
 
 export const logoutUser = asyncHandler(async (req: Request, res: Response) => {
     const token: unknown = req.cookies?.[REFRESH_COOKIE_NAME];

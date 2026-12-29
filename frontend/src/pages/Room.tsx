@@ -119,6 +119,9 @@ const JOIN_ERROR_MESSAGES: Record<string, string> = {
     DENIED: "Your request to join was denied. Please wait before trying again.",
     GUEST_NOT_ALLOWED: "Guest participants are not allowed in this meeting",
     MEETING_ENDED: "This meeting has ended",
+    MEETING_NOT_STARTED: "This meeting hasn't started yet",
+    TOO_MANY_CONNECTIONS: "Too many connections from your network. Please try again shortly.",
+    DATABASE_UNAVAILABLE: 'Meeting service is temporarily unavailable. Please try again.',
 };
 
 const WaitingRoomView = ({
@@ -479,6 +482,19 @@ function useRoomActions({
     return { busy, handleToggleGuestAccess, handleUpdateSettings, handleLeave };
 }
 
+const MeetingTimer = () => {
+    const [elapsed, setElapsed] = useState(0);
+
+    useEffect(() => {
+        const interval = setInterval(() => setElapsed((n) => n + 1), 1000);
+        return () => clearInterval(interval);
+    }, []);
+
+    const mins = String(Math.floor(elapsed / 60)).padStart(2, "0");
+    const secs = String(elapsed % 60).padStart(2, "0");
+    return <>{mins}:{secs}</>;
+};
+
 const Room = () => {
     const navigate = useNavigate();
     const location = useLocation();
@@ -496,9 +512,9 @@ const Room = () => {
     const initialMicOn = typeof initialPrefs.micOn === "boolean" ? initialPrefs.micOn : true;
     const initialCameraOn =
         typeof initialPrefs.cameraOn === "boolean" ? initialPrefs.cameraOn : false;
-    const guestId = !user
+    const [guestId] = useState<string | undefined>(() => !user
         ? localStorage.getItem(`${STORAGE_KEYS.HUDDLE_GUEST_ID_PREFIX}${code}`) || undefined
-        : undefined;
+        : undefined);
 
     const [demoMicOn, setDemoMicOn] = useState<boolean>(initialMicOn);
     const [demoCameraOn, setDemoCameraOn] = useState<boolean>(initialCameraOn);
@@ -518,9 +534,8 @@ const Room = () => {
     const micOn = isDemo ? demoMicOn : webrtc.micOn;
     const cameraOn = isDemo ? demoCameraOn : webrtc.cameraOn;
     const sharing = isDemo ? demoSharing : webrtc.isScreenSharing;
-    const [panel, setPanel] = useState<"chat" | "people" | "info" | null>("chat");
+    const [panel, setPanel] = useState<"chat" | "people" | "info" | null>("people");
     const [copied, setCopied] = useState(false);
-    const [elapsed, setElapsed] = useState(0);
     const [demoMessages, setDemoMessages] = useState<ChatMessage[]>([]);
     const [seenMessageCount, setSeenMessageCount] = useState(0);
     const [showLeave, setShowLeave] = useState(false);
@@ -541,18 +556,18 @@ const Room = () => {
         }
         prevWaitingCountRef.current = count;
     }, [isHost, isDemo, webrtc.waitingParticipants]);
-    const { busy, handleToggleGuestAccess, handleUpdateSettings, handleLeave } =
-        useRoomActions({
-            code,
-            isDemo,
-            isHost,
-            guestId,
-            leaveTarget,
-            endedByHostSelfRef,
-            setMeeting,
-            onLeaveWebRTC: webrtc.leave,
-            navigate,
-        });
+
+    const { busy, handleToggleGuestAccess, handleUpdateSettings, handleLeave } = useRoomActions({
+        code,
+        isDemo,
+        isHost,
+        guestId,
+        leaveTarget,
+        endedByHostSelfRef,
+        setMeeting,
+        onLeaveWebRTC: webrtc.leave,
+        navigate,
+    });
 
     useRoomExitEffects({
         joinError: webrtc.joinError,
@@ -568,15 +583,6 @@ const Room = () => {
         meeting && webrtc.updatedSettings
             ? { ...meeting, settings: webrtc.updatedSettings }
             : meeting;
-
-    useEffect(() => {
-        const interval = setInterval(() => setElapsed((n) => n + 1), 1000);
-        return () => clearInterval(interval);
-    }, []);
-
-    const time = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(
-        elapsed % 60
-    ).padStart(2, "0")}`;
     const activeParticipantCount = isDemo ? 4 : webrtc.participants.length + 1;
     const title =
         activeMeeting?.title || (isDemo ? "Team catch-up" : "Your meeting space");
@@ -655,7 +661,7 @@ const Room = () => {
                         <span className="mt-1 block text-[10px] text-lilac md:text-xs">
                             <span className="mr-1.5 inline-block size-1.5 rounded-full bg-success-light ring-2 ring-success-light/20" />{" "}
                             {isDemo ? "Demo room" : "Live meeting"}{" "}
-                            <span className="mx-1">·</span> {time}
+                            <span className="mx-1">·</span> <MeetingTimer />
                         </span>
                     </div>
                 </div>
