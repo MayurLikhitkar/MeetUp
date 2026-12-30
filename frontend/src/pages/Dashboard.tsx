@@ -19,11 +19,13 @@ import Button from "../components/templates/Button";
 import Input from "../components/templates/Input";
 import { SMALL_KICKER } from "../utils/ui";
 import { DEMO_MEETING, DEFAULT_GUEST_PARTICIPANTS_ALLOWED, DEFAULT_MEETING_SETUP, STORAGE_KEYS } from "../utils/constants";
-import { createMeetingRequest, fetchMeetings } from "../services/meetingService";
-import type { Meeting, MeetingSettings } from "../types/meeting";
+import { createMeetingRequest, fetchMeetings, updateMeetingSettingsRequest } from "../services/meetingService";
+import { getHostId, type Meeting, type MeetingSettings } from "../types/meeting";
 import SettingsModal from "../components/modals/SettingsModal";
 import useAuth from "../context/useAuth";
 import { useNavigate } from "react-router-dom";
+import type { EditMeetingSubmitPayload } from "../components/modals/EditMeetingModal";
+import EditMeetingModal from "../components/modals/EditMeetingModal";
 
 interface QuickCardProps {
     icon: React.ReactNode;
@@ -76,13 +78,82 @@ const QuickCard = ({
 
 export type { Meeting };
 
+function getEffectiveMeetingDate(meeting: Meeting): Date {
+    return new Date(meeting.scheduledStartTime || meeting.createdAt);
+}
+
+function isPastMeeting(meeting: Meeting, nowMs: number = Date.now()): boolean {
+    if (meeting.status === "ended" || meeting.status === "cancelled") {
+        return true;
+    }
+    if (meeting.status === "scheduled" && meeting.scheduledStartTime) {
+        return new Date(meeting.scheduledStartTime).getTime() < nowMs;
+    }
+    return false;
+}
+
+function buildMeetingSearchText(meeting: Meeting): string {
+    const date = getEffectiveMeetingDate(meeting);
+    const validDate = !Number.isNaN(date.getTime());
+
+    const parts: string[] = [
+        meeting.title,
+        meeting.description ?? "",
+        meeting.meetingCode,
+        meeting.status,
+        meeting.isInstant ? "instant meeting" : "scheduled",
+    ];
+
+    if (validDate) {
+        const dayNum = String(date.getDate());
+        const dayPad = dayNum.padStart(2, "0");
+        const monthNum = String(date.getMonth() + 1);
+        const monthPad = monthNum.padStart(2, "0");
+        const year = String(date.getFullYear());
+        const monthShort = date.toLocaleDateString("en-US", { month: "short" });
+        const monthLong = date.toLocaleDateString("en-US", { month: "long" });
+        const weekdayLong = date.toLocaleDateString("en-US", { weekday: "long" });
+        const time12 = date.toLocaleTimeString("en-US", {
+            hour: "numeric",
+            minute: "2-digit",
+        });
+        const time24 = date.toLocaleTimeString("en-GB", {
+            hour: "2-digit",
+            minute: "2-digit",
+        });
+
+        parts.push(
+            dayNum,
+            dayPad,
+            monthNum,
+            monthPad,
+            monthShort,
+            monthLong,
+            weekdayLong,
+            year,
+            time12,
+            time24,
+            `${dayPad} ${monthShort} ${year}`,
+            `${monthShort} ${dayPad} ${year}`,
+            `${monthLong} ${dayNum} ${year}`,
+            `${year}-${monthPad}-${dayPad}`,
+            `${dayPad}/${monthPad}/${year}`,
+            `${monthPad}/${dayPad}/${year}`
+        );
+    }
+
+    return parts.join(" ").toLowerCase();
+}
+
 const Dashboard = () => {
     const navigate = useNavigate();
     const { user, logout } = useAuth();
 
     const [meetings, setMeetings] = useState<Meeting[]>([]);
     const [meetingsLoadError, setMeetingsLoadError] = useState<string | null>(null);
+    const [editMeeting, setEditMeeting] = useState<Meeting | null>(null);
     const [loading, setLoading] = useState(true);
+    const [nowMs, setNowMs] = useState(() => Date.now());
     const [modal, setModal] = useState<"schedule" | "join" | "settings" | null>(null);
     const [tab, setTab] = useState<"all" | "upcoming" | "past">("all");
     const [search, setSearch] = useState("");
@@ -127,6 +198,11 @@ const Dashboard = () => {
         };
     }, []);
 
+    useEffect(() => {
+        const id = window.setInterval(() => setNowMs(Date.now()), 60_000);
+        return () => window.clearInterval(id);
+    }, []);
+
     async function handleCreateMeeting(values?: ScheduleFormFields) {
         setBusy(true);
         try {
@@ -157,6 +233,32 @@ const Dashboard = () => {
         } catch (error) {
             toast.error(
                 error instanceof Error ? error.message : "Could not create meeting"
+            );
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    async function handleEditMeeting(
+        meetingCode: string,
+        payload: EditMeetingSubmitPayload
+    ) {
+        setBusy(true);
+        try {
+            const res = await updateMeetingSettingsRequest(meetingCode, payload);
+            if (res.success && res.data) {
+                const updated = res.data;
+                setMeetings((current) =>
+                    current.map((m) => (m._id === updated._id ? updated : m))
+                );
+                setEditMeeting(null);
+                toast.success(res.message || "Meeting updated successfully");
+            } else {
+                toast.error(res.message || "Could not update meeting");
+            }
+        } catch (error) {
+            toast.error(
+                error instanceof Error ? error.message : "Could not update meeting"
             );
         } finally {
             setBusy(false);
@@ -202,20 +304,54 @@ const Dashboard = () => {
             : meetings.length
                 ? meetings
                 : [DEMO_MEETING];
+        const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-        return sourceMeetings.filter((m) => {
-            const isPast = m.status === "ended" || m.status === "cancelled";
+        const filtered = sourceMeetings.filter((m) => {
+            const isPast = isPastMeeting(m, nowMs);
+            const matchesTab =
+                tab === "all" || (tab === "upcoming" ? !isPast : isPast);
+            if (!matchesTab) return false;
+
+            if (tokens.length === 0) return true;
+            const haystack = buildMeetingSearchText(m);
+            return tokens.every((token) => haystack.includes(token));
+        });
+
+        return [...filtered].sort((a, b) => {
+            if (tab === "upcoming") {
+                // Live meetings first, then soonest scheduled time ascending
+                if (a.status === "ongoing" && b.status !== "ongoing") return -1;
+                if (b.status === "ongoing" && a.status !== "ongoing") return 1;
+                return (
+                    getEffectiveMeetingDate(a).getTime() -
+                    getEffectiveMeetingDate(b).getTime()
+                );
+            }
+
+            if (tab === "past") {
+                // Most recently ended / occurred first
+                const aTime = new Date(
+                    a.endedAt || a.scheduledStartTime || a.createdAt
+                ).getTime();
+                const bTime = new Date(
+                    b.endedAt || b.scheduledStartTime || b.createdAt
+                ).getTime();
+                return bTime - aTime;
+            }
+
+            // "all": newest first by effective meeting date
             return (
-                (tab === "all" || (tab === "upcoming" ? !isPast : isPast)) &&
-                (m.title.toLowerCase().includes(search.toLowerCase()) ||
-                    m.meetingCode.toLowerCase().includes(search.toLowerCase()))
+                getEffectiveMeetingDate(b).getTime() -
+                getEffectiveMeetingDate(a).getTime()
             );
         });
-    }, [meetings, tab, search, meetingsLoadError]);
+    }, [meetings, tab, search, meetingsLoadError, nowMs]);
 
-    const upcomingCount = meetings.filter(
-        (m) => m.status !== "ended" && m.status !== "cancelled"
-    ).length;
+    const upcomingCount = useMemo(
+        () => meetings.filter((m) => !isPastMeeting(m, nowMs)).length,
+        [meetings, nowMs]
+    );
+
     const dateLabel = new Intl.DateTimeFormat("en-US", {
         weekday: "long",
         month: "long",
@@ -228,6 +364,7 @@ const Dashboard = () => {
             <DashboardSidebar
                 isOpen={sidebarOpen}
                 upcomingCount={upcomingCount}
+                activeTab={tab}
                 displayName={displayName}
                 onClose={() => setSidebarOpen(false)}
                 onSelectTab={(selectedTab) => {
@@ -436,6 +573,8 @@ const Dashboard = () => {
                                             key={meeting._id}
                                             meeting={meeting}
                                             index={index}
+                                            isHost={getHostId(meeting.hostId) === user?._id}
+                                            onEdit={(m) => setEditMeeting(m)}
                                             isDemo={!meetings.length}
                                             onCopy={copyLink}
                                             onJoin={(code) => navigate(`/lobby/${code}`)}
@@ -505,6 +644,13 @@ const Dashboard = () => {
                 defaultGuestParticipantsAllowed={guestParticipantsAllowed}
                 onClose={() => setModal(null)}
                 onSubmit={handleCreateMeeting}
+            />
+
+            <EditMeetingModal
+                meeting={editMeeting}
+                isSubmitting={busy}
+                onClose={() => setEditMeeting(null)}
+                onSubmit={handleEditMeeting}
             />
 
             <JoinMeetingModal

@@ -22,6 +22,13 @@ export interface MarkParticipantLeftOptions {
     endIfEmpty?: boolean;
 }
 
+export interface RecordParticipantJoinedOptions {
+    userId?: string;
+    guestId?: string;
+    guestName?: string;
+    isHost?: boolean;
+}
+
 export async function markParticipantLeft(
     meetingCode: string,
     { userId, guestId, endIfEmpty = true }: MarkParticipantLeftOptions
@@ -56,25 +63,77 @@ export async function markParticipantLeft(
 
 export async function markParticipantRejoined(
     meetingCode: string,
-    { userId, guestId }: Pick<MarkParticipantLeftOptions, 'userId' | 'guestId'>
+    { userId, guestId, guestName, isHost = false }: RecordParticipantJoinedOptions
 ): Promise<void> {
     const trimmedGuestId = guestId?.trim();
-    const participantMatch = userId
-        ? { user: new mongoose.Types.ObjectId(userId) }
-        : trimmedGuestId
-            ? { guestId: trimmedGuestId }
-            : null;
+    const now = new Date();
 
-    if (!participantMatch) return;
+    if (userId) {
+        const userObjectId = new mongoose.Types.ObjectId(userId);
 
-    await Meeting.updateOne(
-        {
-            meetingCode,
-            status: 'ongoing',
-            participants: { $elemMatch: participantMatch },
-        },
-        { $set: { 'participants.$.leftAt': null } }
-    );
+        const updated = await Meeting.updateOne(
+            {
+                meetingCode,
+                status: 'ongoing',
+                participants: { $elemMatch: { user: userObjectId } },
+            },
+            { $set: { 'participants.$.leftAt': null } }
+        );
+
+        if (updated.matchedCount === 0) {
+            await Meeting.updateOne(
+                {
+                    meetingCode,
+                    status: 'ongoing',
+                    'participants.user': { $ne: userObjectId },
+                },
+                {
+                    $push: {
+                        participants: {
+                            user: userObjectId,
+                            role: isHost ? 'host' : 'participant',
+                            joinedAt: now,
+                            leftAt: null,
+                        },
+                    },
+                }
+            );
+        }
+        return;
+    }
+
+    if (trimmedGuestId) {
+        const updated = await Meeting.updateOne(
+            {
+                meetingCode,
+                status: 'ongoing',
+                participants: { $elemMatch: { guestId: trimmedGuestId } },
+            },
+            { $set: { 'participants.$.leftAt': null } }
+        );
+
+        if (updated.matchedCount === 0) {
+            await Meeting.updateOne(
+                {
+                    meetingCode,
+                    status: 'ongoing',
+                    'participants.guestId': { $ne: trimmedGuestId },
+                },
+                {
+                    $push: {
+                        participants: {
+                            user: null,
+                            guestId: trimmedGuestId,
+                            guestName: guestName?.trim() || 'Guest',
+                            role: 'guest',
+                            joinedAt: now,
+                            leftAt: null,
+                        },
+                    },
+                }
+            );
+        }
+    }
 }
 
 export async function endMeetingIfAbandoned(meetingCode: string): Promise<void> {

@@ -51,6 +51,7 @@ interface DashboardSidebarProps {
     upcomingCount: number;
     displayName: string;
     userEmail?: string;
+    activeTab: "all" | "upcoming" | "past";
     onClose: () => void;
     onSelectTab: (tab: "all" | "upcoming" | "past") => void;
     onOpenJoin: () => void;
@@ -63,6 +64,7 @@ const DashboardSidebar = ({
     upcomingCount,
     displayName,
     userEmail,
+    activeTab,
     onClose,
     onSelectTab,
     onOpenJoin,
@@ -94,7 +96,7 @@ const DashboardSidebar = ({
             <nav className="flex flex-col gap-1">
                 <SidebarLink
                     href="/dashboard"
-                    active
+                    active={activeTab === "all"}
                     icon={<FiGrid />}
                     label="Overview"
                     onClick={(e) => {
@@ -105,6 +107,7 @@ const DashboardSidebar = ({
                 <SidebarLink
                     icon={<FiCalendar />}
                     label="My meetings"
+                    active={activeTab === "upcoming"}
                     badge={upcomingCount}
                     onClick={() => onSelectTab("upcoming")}
                 />

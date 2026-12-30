@@ -1,11 +1,13 @@
-import { FiArrowRight, FiClock, FiCopy, FiLock, FiUsers } from "react-icons/fi";
+import { FiArrowRight, FiClock, FiCopy, FiEdit2, FiLock, FiUsers } from "react-icons/fi";
 import Button from "../templates/Button";
 import type { Meeting } from "../../types/meeting";
 
 interface MeetingCardProps {
     meeting: Meeting;
     index: number;
+    isHost?: boolean
     isDemo?: boolean;
+    onEdit?: (meeting: Meeting) => void
     onCopy: (code: string) => void;
     onJoin: (code: string) => void;
 }
@@ -17,14 +19,14 @@ const STATUS_BADGE_MAP: Record<string, { label: string; className: string }> = {
     ongoing: { label: "Live now", className: "bg-success-light/30 text-success-dark" },
 };
 
-const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProps) => {
+const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin, isHost, onEdit }: MeetingCardProps) => {
     const meetingDate = new Date(meeting.scheduledStartTime || meeting.createdAt);
     const day = meetingDate.toLocaleDateString("en-US", { day: "2-digit" });
     const month = meetingDate.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
 
     const isInactive = meeting.status === "ended" || meeting.status === "cancelled";
     const participantCount = meeting.participants?.length ?? 0;
-    const statusBadge = 
+    const statusBadge =
         isDemo || meeting._id === "demo"
             ? { label: "Demo room", className: "bg-success-light/30 text-success-dark" }
             : STATUS_BADGE_MAP[meeting.status] ?? STATUS_BADGE_MAP.ongoing;
@@ -73,6 +75,19 @@ const MeetingCard = ({ meeting, index, isDemo, onCopy, onJoin }: MeetingCardProp
             </div>
 
             <div className="ml-auto flex items-center gap-2 max-xs:w-full max-xs:justify-end md:ml-0">
+                {isHost && !isDemo && !isInactive && onEdit && (
+                    <Button
+                        type="button"
+                        variant="white"
+                        size="sm"
+                        onClick={() => onEdit(meeting)}
+                        title="Edit meeting"
+                        aria-label="Edit meeting"
+                        className="grid size-8 place-items-center p-0 text-xs text-grey hover:border-purple-light hover:text-purple"
+                    >
+                        <FiEdit2 />
+                    </Button>
+                )}
                 <Button
                     type="button"
                     variant="white"

@@ -91,8 +91,15 @@ export const leaveMeetingSchema = z
     .default({});
 
 export const updateMeetingSchema = z.object({
-    title: z.string().trim().min(3).max(100).optional(),
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(100).optional(),
     description: z.string().trim().max(500).optional(),
+    scheduledStartTime: z.iso
+        .datetime({ error: 'scheduledStartTime must be a valid ISO datetime string' })
+        .refine(
+            (val) => new Date(val).getTime() > Date.now(),
+            'scheduledStartTime must be in the future'
+        )
+        .optional(),
     guestParticipantsAllowed: z.boolean().optional(),
     settings: meetingSettingsSchema,
 });

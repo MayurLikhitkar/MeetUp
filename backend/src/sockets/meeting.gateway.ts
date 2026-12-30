@@ -398,11 +398,19 @@ async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void
 
         if (existing.status === 'waiting') {
             emitWaitingRoomUpdate(io, meetingCode);
-            await markParticipantLeft(meetingCode, {
-                ...(existing.userId ? { userId: existing.userId } : {}),
-                ...(existing.guestId ? { guestId: existing.guestId } : {}),
-                endIfEmpty: false,
-            });
+            try {
+                await markParticipantLeft(meetingCode, {
+                    ...(existing.userId ? { userId: existing.userId } : {}),
+                    ...(existing.guestId ? { guestId: existing.guestId } : {}),
+                    endIfEmpty: false,
+                });
+            } catch (error) {
+                socketLog(socket).error('removeParticipant: failed to persist leave', {
+                    event: 'removeParticipant',
+                    meetingCode,
+                    ...logErr(error),
+                });
+            }
         } else {
             await socket.leave(meetingCode);
             if (activeSharers.get(meetingCode) === socket.id) {
@@ -414,11 +422,19 @@ async function removeParticipant(io: AppServer, socket: AppSocket): Promise<void
             }
             socket.to(meetingCode).emit('participant-left', { socketId: socket.id });
             // Host disconnecting must not end the meeting; non-host disconnect may auto-end if empty
-            await markParticipantLeft(meetingCode, {
-                ...(existing.userId ? { userId: existing.userId } : {}),
-                ...(existing.guestId ? { guestId: existing.guestId } : {}),
-                endIfEmpty: !existing.isHost,
-            });
+            try {
+                await markParticipantLeft(meetingCode, {
+                    ...(existing.userId ? { userId: existing.userId } : {}),
+                    ...(existing.guestId ? { guestId: existing.guestId } : {}),
+                    endIfEmpty: !existing.isHost,
+                });
+            } catch (error) {
+                socketLog(socket).error('removeParticipant: failed to persist leave', {
+                    event: 'removeParticipant',
+                    meetingCode,
+                    ...logErr(error),
+                });
+            }
         }
 
         if (room.size === 0) {
@@ -673,7 +689,7 @@ export function registerMeetingGateway(io: AppServer): void {
                 await socket.join(meetingCode);
                 await markParticipantRejoined(meetingCode, {
                     ...(socket.data.user?.userId ? { userId: socket.data.user.userId } : {}),
-                    ...(resolvedGuestId ? { guestId: resolvedGuestId } : {}),
+                    ...(resolvedGuestId ? { guestId: resolvedGuestId, guestName: displayName } : {}),
                 });
                 socketLog(socket).info('join-meeting: admitted', {
                     event: 'join-meeting',
@@ -743,7 +759,8 @@ export function registerMeetingGateway(io: AppServer): void {
                     await targetSocket.join(meetingCode);
                     await markParticipantRejoined(meetingCode, {
                         ...(target.userId ? { userId: target.userId } : {}),
-                        ...(target.guestId ? { guestId: target.guestId } : {}),
+                        ...(target.guestId ? { guestId: target.guestId, guestName: target.displayName } : {}),
+                        isHost: target.isHost,
                     });
                     targetSocket.emit('admission-granted');
                     targetSocket.emit(

@@ -8,6 +8,7 @@ import Input from "../templates/Input";
 import Label from "../templates/Label";
 import TextArea from "../templates/TextArea";
 import { FORM_ERROR } from "../../utils/ui";
+import { useEffect } from "react";
 
 const scheduleSchema = z
     .object({
@@ -66,10 +67,17 @@ const ScheduleMeetingModal = ({
         },
     });
 
-    const handleFormSubmit = (values: ScheduleFormFields) => {
-        onSubmit(values);
-        reset();
-    };
+    useEffect(() => {
+        if (isOpen) {
+            reset({
+                title: "",
+                description: "",
+                date: getLocalDateValue(),
+                time: "",
+                guestParticipantsAllowed: defaultGuestParticipantsAllowed,
+            });
+        }
+    }, [isOpen, defaultGuestParticipantsAllowed, reset]);
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Schedule a meeting" icon={FiCalendar}>
@@ -77,7 +85,7 @@ const ScheduleMeetingModal = ({
                 Set a time, share the link, and make it happen.
             </p>
 
-            <form onSubmit={handleSubmit(handleFormSubmit)}>
+            <form onSubmit={handleSubmit(onSubmit)}>
                 <Label label="Meeting title" htmlFor="meeting-title" />
                 <Input
                     id="meeting-title"

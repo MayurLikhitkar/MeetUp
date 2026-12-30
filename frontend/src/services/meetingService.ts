@@ -54,6 +54,7 @@ export async function updateMeetingSettingsRequest(
     payload: {
         title?: string;
         description?: string;
+        scheduledStartTime?: string;
         guestParticipantsAllowed?: boolean;
         settings?: Partial<MeetingSettings>;
     }

@@ -266,13 +266,15 @@ async function loadRoomMeeting(
     isGuest: boolean,
     isIgnored: () => boolean,
     onLoaded: (meeting: Meeting) => void,
-    onRequireLogin: () => void
+    onRequireLogin: () => void,
+    onFailed: () => void
 ) {
     try {
         const res = await fetchMeetingByCode(code);
         if (isIgnored()) return;
         if (!res.success || !res.data) {
             toast.error(res.message || "Could not load meeting");
+            onFailed();
             return;
         }
         if (isGuest && !res.data.guestParticipantsAllowed) {
@@ -289,6 +291,7 @@ async function loadRoomMeeting(
             return;
         }
         toast.error(error instanceof Error ? error.message : "Could not load meeting");
+        onFailed();
     }
 }
 
@@ -309,7 +312,8 @@ function useRoomMeeting(
             !user,
             () => ignore,
             setMeeting,
-            () => void navigate("/login", { state: { from: location }, replace: true })
+            () => void navigate("/login", { state: { from: location }, replace: true }),
+            () => void navigate(user ? "/dashboard" : "/", { replace: true })
         );
 
         return () => {

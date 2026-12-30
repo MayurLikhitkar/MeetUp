@@ -334,7 +334,6 @@ export const updateMeetingSettings = asyncHandler(
     async (req: Request<{}, {}, UpdateMeetingData>, res: Response) => {
         const { meetingCode } = res.locals.params as MeetingCodeParam;
         const userId = req.user!.userId;
-        const { title, description, guestParticipantsAllowed, settings } = req.body;
 
         const meeting = await Meeting.findOne({ meetingCode });
 
@@ -360,6 +359,20 @@ export const updateMeetingSettings = asyncHandler(
             return res.status(HttpStatus.FORBIDDEN).json(
                 errorResponse('Forbidden', 'Only the meeting host can update meeting settings')
             );
+        }
+
+        const { title, description, scheduledStartTime, guestParticipantsAllowed, settings } = req.body;
+
+        if (scheduledStartTime !== undefined) {
+            if (meeting.status !== 'scheduled') {
+                return res.status(HttpStatus.BAD_REQUEST).json(
+                    errorResponse(
+                        'Cannot reschedule an ongoing meeting',
+                        'MEETING_ALREADY_STARTED'
+                    )
+                );
+            }
+            meeting.scheduledStartTime = new Date(scheduledStartTime);
         }
 
         if (title !== undefined) meeting.title = title;
